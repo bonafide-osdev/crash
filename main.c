@@ -51,7 +51,10 @@ static void get_command(void)
 	while (1)
 	{
 		c = getchar();
-		if (c == '\b')
+		if(c == 0){
+			i_give_up();
+		}
+		else if (c == '\b')
 		{
 			if (len > 0)
 				commandline[--len] = '\0';
@@ -64,6 +67,7 @@ static void get_command(void)
 		{
 			commandline[len++] = (char)c;
 			commandline[len] = '\0';
+			printf("%c",(char)c);
 		}
 	}
 }
