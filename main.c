@@ -58,7 +58,10 @@ static void get_command(void)
 		else if (c == '\b')
 		{
 			if (len > 0)
+			{
 				commandline[--len] = '\0';
+				printf("\b");
+			}
 		}
 		else if (c == '\n' || c == '\r' || c == EOF)
 		{
