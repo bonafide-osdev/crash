@@ -212,6 +212,7 @@ void entry(void)
 	register_command("crash", "Reboots the machine", cmd_crash);
 	register_command("kerninfo", "Prints all the kernel information we can get", cmd_kerninfo);
 	register_command("kmeminfo", "Prints memory usage information from the kernel", cmd_kmeminfo);
+	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	strcpy(prompt, "$");
 

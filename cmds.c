@@ -107,6 +107,19 @@ static int cmd_kerninfo(int count, char **mode)
 	return 0;
 }
 
+static int cmd_time(int discard1, char **discard2)
+{
+	time_t thetime;
+	(void)discard1;
+	(void)discard2;
+
+	time(&thetime);
+
+	printf("time: %s", ctime(&thetime));
+
+	return 0;
+}
+
 static int cmd_help(int discard1, char **discard2)
 {
 	int idx;
