@@ -74,7 +74,7 @@ static void get_command(void)
 	}
 }
 
-static void __attribute__((unused)) parse_command(void)
+static void parse_command(void)
 {
 	size_t idx;
 	size_t len = strlen(commandline);
@@ -104,6 +104,31 @@ static void __attribute__((unused)) parse_command(void)
 	{
 		args[0] = '\0';
 	}
+	// \n in the arguments is a newline
+	size_t out = 0;
+	escaped = false;
+	for (idx = 0; args[idx] != '\0'; idx++)
+	{
+		if (args[idx] == '\\' && !escaped)
+		{
+			escaped = true;
+			continue;
+		}
+		if (escaped && args[idx] == 'n')
+		{
+			args[out++] = '\n';
+		}
+		else
+		{
+			if (escaped)
+				args[out++] = '\\';
+			args[out++] = args[idx];
+		}
+		escaped = false;
+	}
+	if (escaped)
+		args[out++] = '\\';
+	args[out] = '\0';
 }
 
 static void run_command(void)
@@ -164,13 +189,15 @@ void entry(void)
 
 	printf("crash %s started\n", CRASH_VERSION);
 	register_command("killme", cmd_killme);
+	register_command("dragon88", cmd_dragon88);
+	register_command("echo", cmd_echo);
 	strcpy(prompt, ":>");
 
 	do
 	{
 		prompt_display();
 		get_command();
-		//parse_command();
+		parse_command();
 		run_command();
 		i_give_up();
 	} while (!done);
