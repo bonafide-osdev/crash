@@ -83,16 +83,16 @@ static void get_command(void)
 
 static void parse_command(void)
 {
-	// The command ends at the first space outside double quotes. In it \\,
-	// \<space> and \" stand for the character and \n for a newline; the
-	// quotes are kept
+	// The command ends at the first space or tab outside double quotes. In
+	// it \\, \<space>, \<tab> and \" stand for the character and \n for a
+	// newline; the quotes are kept
 	size_t in, out = 0;
 	bool quoted = false;
-	for (in = 0; commandline[in] != '\0' && (quoted || commandline[in] != ' '); in++)
+	for (in = 0; commandline[in] != '\0' && (quoted || (commandline[in] != ' ' && commandline[in] != '\t')); in++)
 	{
 		char c = commandline[in];
 		char next = commandline[in + 1];
-		if (c == '\\' && (next == '\\' || next == ' ' || next == '"' || next == 'n'))
+		if (c == '\\' && (next == '\\' || next == ' ' || next == '\t' || next == '"' || next == 'n'))
 		{
 			in++;
 			c = (next == 'n') ? '\n' : next;
@@ -103,18 +103,18 @@ static void parse_command(void)
 		}
 		commandline[out++] = c;
 	}
-	// The arguments follow, split at spaces outside double quotes (there is
+	// The arguments follow, split at spaces and tabs outside double quotes (there is
 	// always at least one, if empty; past MAX_ARGUMENTS the rest stays in the
-	// last). In them \\, \", \<space> and \n are a backslash, a quote, a
-	// space and a newline; the quotes go
-	const char *from = (commandline[in] == ' ') ? &commandline[in + 1] : "";
+	// last). In them \\, \", \<space>, \<tab> and \n are a backslash, a
+	// quote, a space, a tab and a newline; the quotes go
+	const char *from = (commandline[in] == ' ' || commandline[in] == '\t') ? &commandline[in + 1] : "";
 	size_t a = 0;
 	numargs = 0;
 	quoted = false;
 	for (; *from != '\0'; from++)
 	{
 		char c = *from;
-		if (c == '\\' && (from[1] == '\\' || from[1] == '"' || from[1] == ' ' || from[1] == 'n'))
+		if (c == '\\' && (from[1] == '\\' || from[1] == '"' || from[1] == ' ' || from[1] == '\t' || from[1] == 'n'))
 		{
 			from++;
 			c = (*from == 'n') ? '\n' : *from;
@@ -124,7 +124,7 @@ static void parse_command(void)
 			quoted = !quoted;
 			continue;
 		}
-		else if (c == ' ' && !quoted && numargs < MAX_ARGUMENTS - 1)
+		else if ((c == ' ' || c == '\t') && !quoted && numargs < MAX_ARGUMENTS - 1)
 		{
 			args[numargs][a] = '\0';
 			numargs++;
@@ -167,7 +167,7 @@ void entry(void)
 	size_2d console_size;
 	//ramdisk_request_header header;
 	thread_num console_thread = { INVALID_PID, INVALID_TID };
-	thread_num target_thread = { INVALID_PID, INVALID_TID };
+	thread_num lconsole_thread = { INVALID_PID, INVALID_TID };
 
 	do
 	{
@@ -192,10 +192,10 @@ void entry(void)
 	// show our console on the screen
 	do
 	{
-		target_thread = find_ipc_name("lconsole");
+		lconsole_thread = find_ipc_name("lconsole");
 		i_give_up();
-	} while (target_thread.pid == INVALID_PID);
-	send_ipc(target_thread, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
+	} while (lconsole_thread.pid == INVALID_PID);
+	send_ipc(lconsole_thread, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
 
 	printf("crash %s started\n", CRASH_VERSION);
 	register_command("killme", cmd_killme);
@@ -204,6 +204,7 @@ void entry(void)
 	register_command("list", cmd_list);
 	register_command("meminfo", cmd_meminfo);
 	register_command("crash", cmd_crash);
+	register_command("kerninfo", cmd_kerninfo);
 	strcpy(prompt, "$");
 
 	do
