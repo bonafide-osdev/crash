@@ -15,7 +15,7 @@ static int cmd_dragon88(int count, char **discard1)
 {
 	int idx;
 	(void)discard1;
-	for (idx = 0; idx < count; idx++)
+	for (idx = 0; idx < count + 1; idx++)
 	{
 		printf("THE MAKER!!\n");
 	}
