@@ -1,3 +1,5 @@
+#include "shared.h"
+
 static int cmd_killme(int discard1, char **discard2)
 {
 	(void)discard1;
@@ -41,5 +43,23 @@ static int cmd_list(int count, char **msg)
 			printf("%s\n", msg[idx]);
 		}
 	}
+	return 0;
+}
+
+// In pages, or with -k in KiB
+static int cmd_meminfo(int count, char **mode)
+{
+	size_t used, free_mem, total;
+
+	used = (shared_page->mem_total - shared_page->mem_free);
+	free_mem = shared_page->mem_free;
+	total = shared_page->mem_total;
+	if (count > 0 && !strcmp(mode[0], "-k"))
+	{
+		used *= 4;
+		free_mem *= 4;
+		total *= 4;
+	}
+	printf("Used: %u\nFree: %u\nTotal: %u\n", (unsigned)used, (unsigned)free_mem, (unsigned)total);
 	return 0;
 }

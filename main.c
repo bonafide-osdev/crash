@@ -204,6 +204,7 @@ void entry(void)
 	register_command("dragon88", cmd_dragon88);
 	register_command("echo", cmd_echo);
 	register_command("list", cmd_list);
+	register_command("meminfo", cmd_meminfo);
 	strcpy(prompt, "$");
 
 	do
