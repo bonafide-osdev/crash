@@ -72,8 +72,8 @@ static int cmd_crash(int discard1, char **discard2)
 	reset_cpu();
 }
 
-// The kernel's shared page: threads, memory (in pages, or with -k in KiB),
-// time and the last IRQ
+// The kernel's shared page: threads, memory (in pages, or with -k in KiB)
+// and time
 static int cmd_kerninfo(int count, char **mode)
 {
 	size_t used, free_mem, total;
@@ -89,10 +89,10 @@ static int cmd_kerninfo(int count, char **mode)
 		free_mem *= 4;
 		total *= 4;
 	}
-	printf("-Threads-\nCurrent: %X:%X\nContext Switches: %u\nThread Switches: %u\n\n-Memory-\nUsed: %u\nFree: %u\nTotal: %u\n\nTime: %i\nLast IRQ: %u\n\n",
+	printf("-Threads-\nCurrent: %X:%X\nContext Switches: %u\nThread Switches: %u\n\n-Memory-\nUsed: %u\nFree: %u\nTotal: %u\n\nTime: %i\n\n",
 		(unsigned)thread.pid, (unsigned)thread.tid,
 		(unsigned)shared_page->context_switches, (unsigned)shared_page->thread_switches,
 		(unsigned)used, (unsigned)free_mem, (unsigned)total,
-		(int)shared_page->time, (unsigned)shared_page->last_irq);
+		(int)shared_page->time);
 	return 0;
 }
