@@ -1,9 +1,11 @@
-#define CRASH_VERSION	"0.0"
+#define CRASH_VERSION	"0.1"
 
 #define MAX_PROMPT_LENGTH	512
 #define MAX_COMMAND_LENGTH	4096
 #define MAX_COMMANDS		128
 #define MAX_COMMANDNAME_LENGTH	32
+#define MAX_ARGUMENTS		8
+#define MAX_ARGUMENT_LENGTH	MAX_COMMAND_LENGTH
 
 #include "os.h"
 #include "diag.h"
@@ -15,11 +17,13 @@
 #include "ramdisk/ramdisk.h"
 
 #define printf	dprintf
-typedef int(*crash_cmdcallback)(const char *);
+typedef int(*crash_cmdcallback)(int argc, char **argv);
 
 static char prompt[MAX_PROMPT_LENGTH];
 static char commandline[MAX_COMMAND_LENGTH];
-static char args[MAX_COMMAND_LENGTH];
+static char argbuf[MAX_ARGUMENTS][MAX_ARGUMENT_LENGTH];
+static char *args[MAX_ARGUMENTS];
+static int numargs = 0;
 static u8 done = 0;
 static int numcommands = 0;
 static char commandstr[MAX_COMMANDS][MAX_COMMANDNAME_LENGTH];
@@ -99,27 +103,38 @@ static void parse_command(void)
 		}
 		commandline[out++] = c;
 	}
-	// The arguments are what follows the space; in them \\ is a backslash
-	// and \n a newline
-	args[0] = '\0';
-	if (commandline[in] == ' ')
+	// The arguments follow, split at spaces outside double quotes (there is
+	// always at least one, if empty; past MAX_ARGUMENTS the rest stays in the
+	// last). In them \\, \" and \n are a backslash, a quote and a newline;
+	// the quotes go
+	const char *from = (commandline[in] == ' ') ? &commandline[in + 1] : "";
+	size_t a = 0;
+	numargs = 0;
+	quoted = false;
+	for (; *from != '\0'; from++)
 	{
-		const char *from = &commandline[in + 1];
-		size_t a = 0;
-		for (; *from != '\0'; from++)
+		char c = *from;
+		if (c == '\\' && (from[1] == '\\' || from[1] == '"' || from[1] == 'n'))
 		{
-			if (from[0] == '\\' && (from[1] == '\\' || from[1] == 'n'))
-			{
-				from++;
-				args[a++] = (*from == 'n') ? '\n' : '\\';
-			}
-			else
-			{
-				args[a++] = *from;
-			}
+			from++;
+			c = (*from == 'n') ? '\n' : *from;
 		}
-		args[a] = '\0';
+		else if (c == '"')
+		{
+			quoted = !quoted;
+			continue;
+		}
+		else if (c == ' ' && !quoted && numargs < MAX_ARGUMENTS - 1)
+		{
+			args[numargs][a] = '\0';
+			numargs++;
+			a = 0;
+			continue;
+		}
+		args[numargs][a++] = c;
 	}
+	args[numargs][a] = '\0';
+	numargs++;
 	commandline[out] = '\0';
 }
 
@@ -130,7 +145,7 @@ static void run_command(void)
 	{
 		if (!strcmp(commandline, commandstr[idx]))
 		{
-			command[idx](args);
+			command[idx](numargs, args);
 			break;
 		}
 	}
@@ -143,6 +158,11 @@ static void run_command(void)
 
 void entry(void)
 {
+	int idx;
+	for (idx = 0; idx < MAX_ARGUMENTS; idx++)
+	{
+		args[idx] = argbuf[idx];
+	}
 	console *our_console;
 	size_2d console_size;
 	ramdisk_request_header header;
@@ -183,7 +203,8 @@ void entry(void)
 	register_command("killme", cmd_killme);
 	register_command("dragon88", cmd_dragon88);
 	register_command("echo", cmd_echo);
-	strcpy(prompt, ":>");
+	register_command("list", cmd_list);
+	strcpy(prompt, "$");
 
 	do
 	{

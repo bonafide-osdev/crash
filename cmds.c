@@ -1,19 +1,45 @@
-static int cmd_killme(const char *discard)
+static int cmd_killme(int discard1, char **discard2)
 {
-	(void)discard;
+	(void)discard1;
+	(void)discard2;
 	done = true;
 	return 0;
 }
 
-static int cmd_dragon88(const char *discard)
+// Once for each argument
+static int cmd_dragon88(int count, char **discard1)
 {
-	(void)discard;
-	printf("THE MAKER!!\n");
+	int idx;
+	(void)discard1;
+	for (idx = 0; idx < count; idx++)
+	{
+		printf("THE MAKER!!\n");
+	}
 	return 0;
 }
 
-static int cmd_echo(const char *msg)
+static int cmd_echo(int count, char **msg)
 {
-	printf("%s", msg);
+	int idx;
+	for (idx = 0; idx < count; idx++)
+	{
+		if (msg[idx])
+		{
+			printf("%s", msg[idx]);
+		}
+	}
+	return 0;
+}
+
+static int cmd_list(int count, char **msg)
+{
+	int idx;
+	for (idx = 0; idx < count; idx++)
+	{
+		if (msg[idx])
+		{
+			printf("%s\n", msg[idx]);
+		}
+	}
 	return 0;
 }
