@@ -203,7 +203,7 @@ void entry(void)
 	register_command("echo", cmd_echo);
 	register_command("list", cmd_list);
 	register_command("meminfo", cmd_meminfo);
-	register_command("reboot", cmd_reboot);
+	register_command("crash", cmd_crash);
 	strcpy(prompt, "$");
 
 	do

@@ -65,7 +65,7 @@ static int cmd_meminfo(int count, char **mode)
 	return 0;
 }
 
-static int cmd_reboot(int discard1, char **discard2)
+static int cmd_crash(int discard1, char **discard2)
 {
 	(void)discard1;
 	(void)discard2;
