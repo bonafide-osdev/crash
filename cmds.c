@@ -132,3 +132,36 @@ static int cmd_help(int discard1, char **discard2)
 	}
 	return 0;
 }
+
+static int cmd_touch(int filecount, char **filename)
+{
+	int idx;
+	if (filecount < 1)
+	{
+		printf("Missing file argument\n");
+		return 1;
+	}
+	for (idx = 0; idx < filecount; idx++)
+	{
+		if (vfs_create(filename[idx]))
+		{
+			printf("Error creating file\n");
+		}
+	}
+	return 0;
+}
+
+static void register_cmds(void)
+{
+	register_command("killme", "Exits crash", cmd_killme);
+	register_command("dragon88", "Try it.", cmd_dragon88);
+	register_command("echo", "Echos any arguments", cmd_echo);
+	register_command("list", "Echos any arguments, with a newline after each", cmd_list);
+	register_command("meminfo", "Prints memory information", cmd_meminfo);
+	register_command("crash", "Reboots the machine", cmd_crash);
+	register_command("kerninfo", "Prints all the kernel information we can get", cmd_kerninfo);
+	register_command("kmeminfo", "Prints memory usage information from the kernel", cmd_kmeminfo);
+	register_command("time", "Prints the current time", cmd_time);
+	register_command("help", "Prints this help message", cmd_help);
+	register_command("touch", "Creates files", cmd_touch);
+}

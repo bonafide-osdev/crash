@@ -16,6 +16,7 @@
 #include "console.h"
 #include "threads.h"
 #include "ramdisk/ramdisk.h"
+#include "vfs/vfs.h"
 
 #define printf	dprintf
 typedef int(*crash_cmdcallback)(int argc, char **argv);
@@ -30,6 +31,9 @@ static int numcommands = 0;
 static char commandstr[MAX_COMMANDS][MAX_COMMANDNAME_LENGTH];
 static char commanddesc[MAX_COMMANDS][MAX_COMMANDDESC_LENGTH];
 static crash_cmdcallback command[MAX_COMMANDS];
+
+// (cmds.c registers its commands with it)
+static int register_command(const char *name, const char *desc, crash_cmdcallback func);
 
 #include "cmds.c"
 
@@ -107,11 +111,12 @@ static void parse_command(void)
 		}
 		commandline[out++] = c;
 	}
-	// The arguments follow, split at spaces and tabs outside double quotes (there is
-	// always at least one, if empty; past MAX_ARGUMENTS the rest stays in the
+	// The arguments follow, split at spaces and tabs outside double quotes (none
+	// when nothing follows the command; past MAX_ARGUMENTS the rest stays in the
 	// last). In them \\, \", \<space>, \<tab> and \n are a backslash, a
 	// quote, a space, a tab and a newline; the quotes go
 	const char *from = (commandline[in] == ' ' || commandline[in] == '\t') ? &commandline[in + 1] : "";
+	const char *argstring = from;
 	size_t a = 0;
 	numargs = 0;
 	quoted = false;
@@ -138,7 +143,10 @@ static void parse_command(void)
 		args[numargs][a++] = c;
 	}
 	args[numargs][a] = '\0';
-	numargs++;
+	if (argstring[0] != '\0')	// (no arguments when there is nothing after the command)
+	{
+		numargs++;
+	}
 	commandline[out] = '\0';
 }
 
@@ -204,16 +212,7 @@ void entry(void)
 	send_ipc(lconsole_thread, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
 
 	printf("crash %s started\n", CRASH_VERSION);
-	register_command("killme", "Exits crash", cmd_killme);
-	register_command("dragon88", "Try it.", cmd_dragon88);
-	register_command("echo", "Echos any arguments", cmd_echo);
-	register_command("list", "Echos any arguments, with a newline after each", cmd_list);
-	register_command("meminfo", "Prints memory information", cmd_meminfo);
-	register_command("crash", "Reboots the machine", cmd_crash);
-	register_command("kerninfo", "Prints all the kernel information we can get", cmd_kerninfo);
-	register_command("kmeminfo", "Prints memory usage information from the kernel", cmd_kmeminfo);
-	register_command("time", "Prints the current time", cmd_time);
-	register_command("help", "Prints this help message", cmd_help);
+	register_cmds();
 	strcpy(prompt, "$");
 
 	do
@@ -224,4 +223,6 @@ void entry(void)
 		run_command();
 		yield();
 	} while (!done);
+
+	printf("Hanging up...\n");
 }
