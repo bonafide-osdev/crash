@@ -7,10 +7,11 @@
 
 #include "os.h"
 #include "diag.h"
-#include "stdio.h"
+//#include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
 #include "console.h"
+#include "ramdisk/ramdisk.h"
 
 #define printf	dprintf
 typedef int(*crash_cmdcallback)(const char *);
@@ -116,7 +117,9 @@ void entry(void)
 {
 	console *our_console;
 	size_2d console_size;
+	ramdisk_request_header header;
 	thread_num console_thread = { INVALID_PID, INVALID_TID };
+	thread_num target_thread = { INVALID_PID, INVALID_TID };
 
 	do
 	{
@@ -133,6 +136,17 @@ void entry(void)
 	printf("crash %s started\n", CRASH_VERSION);
 	register_command("killme", cmd_killme);
 	strcpy(prompt, ":>");
+
+	//send_ipc(find_ipc_name("ramdisk"), CODE_ramdisk_create, header, sizeof(ramdisk_header), NULL, 0);
+	do
+	{
+		target_thread = find_ipc_name("ramdisk");
+		i_give_up();
+	} while (target_thread.pid == INVALID_PID);
+	header.blocksize = 512;
+	header.size = 20;
+	ramdisk_send_request(target_thread, CODE_ramdisk_create, header, "rd0", 4);
+
 	do
 	{
 		prompt_display();
