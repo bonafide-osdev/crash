@@ -72,7 +72,7 @@ static void get_command(void)
 	}
 }
 
-static void parse_command(void)
+static void __attribute__((unused)) parse_command(void)
 {
 	size_t idx;
 	size_t len = strlen(commandline);
@@ -115,6 +115,11 @@ static void run_command(void)
 			break;
 		}
 	}
+	if (idx == numcommands)
+	{
+		//printf("Command not found: %s\n", commandline);
+		//printf(commandline);
+	}
 }
 
 void entry(void)
@@ -137,10 +142,6 @@ void entry(void)
 
 	set_default_console(our_console);
 
-	printf("crash %s started\n", CRASH_VERSION);
-	register_command("killme", cmd_killme);
-	strcpy(prompt, ":>");
-
 	do
 	{
 		target_thread = find_ipc_name("ramdisk");
@@ -148,13 +149,18 @@ void entry(void)
 	} while (target_thread.pid == INVALID_PID);
 	header.blocksize = 512;
 	header.size = 20;
-	ramdisk_send_request(target_thread, CODE_ramdisk_create, header, "rd0", 4);
+	(void)header;	// (svn r387: not sent for now)
+	//ramdisk_send_request(target_thread, CODE_ramdisk_create, header, "rd0", 4);
+
+	printf("crash %s started\n", CRASH_VERSION);
+	register_command("killme", cmd_killme);
+	strcpy(prompt, ":>");
 
 	do
 	{
 		prompt_display();
 		get_command();
-		parse_command();
+		//parse_command();
 		run_command();
 		i_give_up();
 	} while (!done);
