@@ -1,4 +1,5 @@
 #include "shared.h"
+#include "time.h"
 #include "os.h"
 
 static int cmd_killme(int discard1, char **discard2)
@@ -98,11 +99,11 @@ static int cmd_kerninfo(int count, char **mode)
 		free_mem *= 4;
 		total *= 4;
 	}
-	printf("-Threads-\nCurrent: %X:%X\nContext Switches: %u\nThread Switches: %u\n\n-Memory-\nUsed: %u\nFree: %u\nTotal: %u\n\nTime: %i\n\n",
+	printf("-Threads-\nCurrent: %X:%X\nContext Switches: %u\nThread Switches: %u\n\n-Memory-\nUsed: %u\nFree: %u\nTotal: %u\n\nTime: %u\n\n",
 		(unsigned)thread.pid, (unsigned)thread.tid,
 		(unsigned)shared_page->context_switches, (unsigned)shared_page->thread_switches,
 		(unsigned)used, (unsigned)free_mem, (unsigned)total,
-		(int)shared_page->time);
+		(unsigned)shared_page->time);
 	return 0;
 }
 
