@@ -105,8 +105,8 @@ static void parse_command(void)
 	}
 	// The arguments follow, split at spaces outside double quotes (there is
 	// always at least one, if empty; past MAX_ARGUMENTS the rest stays in the
-	// last). In them \\, \" and \n are a backslash, a quote and a newline;
-	// the quotes go
+	// last). In them \\, \", \<space> and \n are a backslash, a quote, a
+	// space and a newline; the quotes go
 	const char *from = (commandline[in] == ' ') ? &commandline[in + 1] : "";
 	size_t a = 0;
 	numargs = 0;
@@ -114,7 +114,7 @@ static void parse_command(void)
 	for (; *from != '\0'; from++)
 	{
 		char c = *from;
-		if (c == '\\' && (from[1] == '\\' || from[1] == '"' || from[1] == 'n'))
+		if (c == '\\' && (from[1] == '\\' || from[1] == '"' || from[1] == ' ' || from[1] == 'n'))
 		{
 			from++;
 			c = (*from == 'n') ? '\n' : *from;
