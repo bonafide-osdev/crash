@@ -11,6 +11,7 @@
 #include "stdlib.h"
 #include "string.h"
 #include "console.h"
+#include "threads.h"
 #include "ramdisk/ramdisk.h"
 
 #define printf	dprintf
@@ -119,6 +120,7 @@ static void run_command(void)
 	if (idx == numcommands)
 	{
 		//printf("Command not found: %s\n", commandline);
+		e9_print("Command not found: ");
 		e9_print(commandline);
 		e9_print("\n");
 		//printf(commandline);
@@ -154,6 +156,14 @@ void entry(void)
 	header.size = 20;
 	(void)header;	// (svn r387: not sent for now)
 	//ramdisk_send_request(target_thread, CODE_ramdisk_create, header, "rd0", 4);
+
+	// show our console on the screen
+	do
+	{
+		target_thread = find_ipc_name("lconsole");
+		i_give_up();
+	} while (target_thread.pid == INVALID_PID);
+	send_ipc(target_thread, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
 
 	printf("crash %s started\n", CRASH_VERSION);
 	register_command("killme", cmd_killme);
