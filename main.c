@@ -61,6 +61,7 @@ static void get_command(void)
 		}
 		else if (c == '\n' || c == '\r' || c == EOF)
 		{
+			printf("\n");
 			break;
 		}
 		else if (len < MAX_COMMAND_LENGTH - 1)
@@ -118,6 +119,8 @@ static void run_command(void)
 	if (idx == numcommands)
 	{
 		//printf("Command not found: %s\n", commandline);
+		e9_print(commandline);
+		e9_print("\n");
 		//printf(commandline);
 	}
 }
