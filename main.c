@@ -79,59 +79,48 @@ static void get_command(void)
 
 static void parse_command(void)
 {
-	size_t idx;
-	size_t len = strlen(commandline);
-	u8 escaped = 0;
-	for (idx = 0; idx < len; idx++)
+	// The command ends at the first space outside double quotes. In it \\,
+	// \<space> and \" stand for the character and \n for a newline; the
+	// quotes are kept
+	size_t in, out = 0;
+	bool quoted = false;
+	for (in = 0; commandline[in] != '\0' && (quoted || commandline[in] != ' '); in++)
 	{
-		if (commandline[idx] == '\\')
+		char c = commandline[in];
+		char next = commandline[in + 1];
+		if (c == '\\' && (next == '\\' || next == ' ' || next == '"' || next == 'n'))
 		{
-			escaped = true;
+			in++;
+			c = (next == 'n') ? '\n' : next;
 		}
-		else if (commandline[idx] == ' ' && !escaped)
+		else if (c == '"')
 		{
-			break;
+			quoted = !quoted;
 		}
-		else
-		{
-			escaped = false;
-		}
+		commandline[out++] = c;
 	}
-	if (idx < len)
+	// The arguments are what follows the space; in them \\ is a backslash
+	// and \n a newline
+	args[0] = '\0';
+	if (commandline[in] == ' ')
 	{
-		// The arguments are what follows the space
-		commandline[idx] = '\0';
-		strcpy(args, &commandline[idx + 1]);
-	}
-	else
-	{
-		args[0] = '\0';
-	}
-	// \n in the arguments is a newline
-	size_t out = 0;
-	escaped = false;
-	for (idx = 0; args[idx] != '\0'; idx++)
-	{
-		if (args[idx] == '\\' && !escaped)
+		const char *from = &commandline[in + 1];
+		size_t a = 0;
+		for (; *from != '\0'; from++)
 		{
-			escaped = true;
-			continue;
+			if (from[0] == '\\' && (from[1] == '\\' || from[1] == 'n'))
+			{
+				from++;
+				args[a++] = (*from == 'n') ? '\n' : '\\';
+			}
+			else
+			{
+				args[a++] = *from;
+			}
 		}
-		if (escaped && args[idx] == 'n')
-		{
-			args[out++] = '\n';
-		}
-		else
-		{
-			if (escaped)
-				args[out++] = '\\';
-			args[out++] = args[idx];
-		}
-		escaped = false;
+		args[a] = '\0';
 	}
-	if (escaped)
-		args[out++] = '\\';
-	args[out] = '\0';
+	commandline[out] = '\0';
 }
 
 static void run_command(void)
