@@ -119,10 +119,7 @@ static void run_command(void)
 	}
 	if (idx == numcommands)
 	{
-		//printf("Command not found: %s\n", commandline);
-		e9_print("Command not found: ");
-		e9_print(commandline);
-		e9_print("\n");
+		printf("Command not found: %s\n", commandline);
 		//printf(commandline);
 	}
 }
