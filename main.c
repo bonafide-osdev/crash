@@ -4,6 +4,7 @@
 #define MAX_COMMAND_LENGTH	4096
 #define MAX_COMMANDS		128
 #define MAX_COMMANDNAME_LENGTH	32
+#define MAX_COMMANDDESC_LENGTH	128
 #define MAX_ARGUMENTS		8
 #define MAX_ARGUMENT_LENGTH	MAX_COMMAND_LENGTH
 
@@ -27,17 +28,20 @@ static int numargs = 0;
 static u8 done = 0;
 static int numcommands = 0;
 static char commandstr[MAX_COMMANDS][MAX_COMMANDNAME_LENGTH];
+static char commanddesc[MAX_COMMANDS][MAX_COMMANDDESC_LENGTH];
 static crash_cmdcallback command[MAX_COMMANDS];
 
 #include "cmds.c"
 
-static int register_command(const char *name, crash_cmdcallback func)
+static int register_command(const char *name, const char *desc, crash_cmdcallback func)
 {
-	if (numcommands >= MAX_COMMANDS || strlen(name) >= MAX_COMMANDNAME_LENGTH)
+	if (numcommands >= MAX_COMMANDS || strlen(name) >= MAX_COMMANDNAME_LENGTH
+		|| strlen(desc) >= MAX_COMMANDDESC_LENGTH)
 	{
 		return 1;
 	}
 	strcpy(commandstr[numcommands], name);
+	strcpy(commanddesc[numcommands], desc);
 	command[numcommands] = func;
 	numcommands++;
 	return 0;
@@ -198,15 +202,15 @@ void entry(void)
 	send_ipc(lconsole_thread, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
 
 	printf("crash %s started\n", CRASH_VERSION);
-	register_command("killme", cmd_killme);
-	register_command("dragon88", cmd_dragon88);
-	register_command("echo", cmd_echo);
-	register_command("list", cmd_list);
-	register_command("meminfo", cmd_meminfo);
-	register_command("crash", cmd_crash);
-	register_command("kerninfo", cmd_kerninfo);
-	register_command("kmeminfo", cmd_kmeminfo);
-	register_command("help", cmd_help);
+	register_command("killme", "Exits crash", cmd_killme);
+	register_command("dragon88", "Try it.", cmd_dragon88);
+	register_command("echo", "Echos any arguments", cmd_echo);
+	register_command("list", "Echos any arguments, with a newline after each", cmd_list);
+	register_command("meminfo", "Prints memory information", cmd_meminfo);
+	register_command("crash", "Reboots the machine", cmd_crash);
+	register_command("kerninfo", "Prints all the kernel information we can get", cmd_kerninfo);
+	register_command("kmeminfo", "Prints memory usage information from the kernel", cmd_kmeminfo);
+	register_command("help", "Prints this help message", cmd_help);
 	strcpy(prompt, "$");
 
 	do

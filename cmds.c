@@ -114,7 +114,7 @@ static int cmd_help(int discard1, char **discard2)
 	printf("Available Commands:\n");
 	for (idx = 0; idx < numcommands; idx++)
 	{
-		printf("%s\n", commandstr[idx]);
+		printf("%s\t%s\n", commandstr[idx], commanddesc[idx]);
 	}
 	return 0;
 }
