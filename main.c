@@ -61,7 +61,7 @@ static void get_command(void)
 	{
 		c = getchar();
 		if(c == 0){
-			i_give_up();
+			yield();
 		}
 		else if (c == '\b')
 		{
@@ -177,7 +177,7 @@ void entry(void)
 	do
 	{
 		console_thread = find_ipc_name("console");
-		i_give_up();
+		yield();
 	} while (console_thread.pid == INVALID_PID);
 
 	console_size.x = 80;
@@ -189,7 +189,7 @@ void entry(void)
 	do
 	{
 		target_thread = find_ipc_name("ramdisk");
-		i_give_up();
+		yield();
 	} while (target_thread.pid == INVALID_PID);
 	header.blocksize = 512;
 	header.size = 20;
@@ -199,7 +199,7 @@ void entry(void)
 	do
 	{
 		lconsole_thread = find_ipc_name("lconsole");
-		i_give_up();
+		yield();
 	} while (lconsole_thread.pid == INVALID_PID);
 	send_ipc(lconsole_thread, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
 
@@ -222,6 +222,6 @@ void entry(void)
 		get_command();
 		parse_command();
 		run_command();
-		i_give_up();
+		yield();
 	} while (!done);
 }
