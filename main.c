@@ -137,7 +137,6 @@ void entry(void)
 	register_command("killme", cmd_killme);
 	strcpy(prompt, ":>");
 
-	//send_ipc(find_ipc_name("ramdisk"), CODE_ramdisk_create, header, sizeof(ramdisk_header), NULL, 0);
 	do
 	{
 		target_thread = find_ipc_name("ramdisk");
