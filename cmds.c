@@ -96,3 +96,16 @@ static int cmd_kerninfo(int count, char **mode)
 		(int)shared_page->time);
 	return 0;
 }
+
+static int cmd_help(int discard1, char **discard2)
+{
+	int idx;
+	(void)discard1;
+	(void)discard2;
+	printf("Available Commands:\n");
+	for (idx = 0; idx < numcommands; idx++)
+	{
+		printf("%s\n", commandstr[idx]);
+	}
+	return 0;
+}

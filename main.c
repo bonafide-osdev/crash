@@ -205,6 +205,7 @@ void entry(void)
 	register_command("meminfo", cmd_meminfo);
 	register_command("crash", cmd_crash);
 	register_command("kerninfo", cmd_kerninfo);
+	register_command("help", cmd_help);
 	strcpy(prompt, "$");
 
 	do
