@@ -165,7 +165,7 @@ void entry(void)
 	}
 	console *our_console;
 	size_2d console_size;
-	ramdisk_request_header header;
+	//ramdisk_request_header header;
 	thread_num console_thread = { INVALID_PID, INVALID_TID };
 	thread_num target_thread = { INVALID_PID, INVALID_TID };
 
@@ -181,14 +181,12 @@ void entry(void)
 
 	set_default_console(our_console);
 
-	do
-	{
-		target_thread = find_ipc_name("ramdisk");
-		i_give_up();
-	} while (target_thread.pid == INVALID_PID);
-	header.blocksize = 512;
-	header.size = 20;
-	(void)header;	// (svn r387: not sent for now)
+	//do
+	//{
+	//	target_thread = find_ipc_name("ramdisk");
+	//} while (target_thread.pid == INVALID_PID);
+	//header.blocksize = 512;
+	//header.size = 20;
 	//ramdisk_send_request(target_thread, CODE_ramdisk_create, header, "rd0", 4);
 
 	// show our console on the screen
@@ -205,6 +203,7 @@ void entry(void)
 	register_command("echo", cmd_echo);
 	register_command("list", cmd_list);
 	register_command("meminfo", cmd_meminfo);
+	register_command("reboot", cmd_reboot);
 	strcpy(prompt, "$");
 
 	do

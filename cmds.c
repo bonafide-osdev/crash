@@ -1,4 +1,5 @@
 #include "shared.h"
+#include "os.h"
 
 static int cmd_killme(int discard1, char **discard2)
 {
@@ -62,4 +63,11 @@ static int cmd_meminfo(int count, char **mode)
 	}
 	printf("Used: %u\nFree: %u\nTotal: %u\n", (unsigned)used, (unsigned)free_mem, (unsigned)total);
 	return 0;
+}
+
+static int cmd_reboot(int discard1, char **discard2)
+{
+	(void)discard1;
+	(void)discard2;
+	reset_cpu();
 }
