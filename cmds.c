@@ -72,6 +72,15 @@ static int cmd_crash(int discard1, char **discard2)
 	reset_cpu();
 }
 
+// The kernel's own memory report, on its debug output
+static int cmd_kmeminfo(int discard1, char **discard2)
+{
+	(void)discard1;
+	(void)discard2;
+	print_mem_info();
+	return 0;
+}
+
 // The kernel's shared page: threads, memory (in pages, or with -k in KiB)
 // and time
 static int cmd_kerninfo(int count, char **mode)
