@@ -143,9 +143,9 @@ static int cmd_touch(int filecount, char **filename)
 	}
 	for (idx = 0; idx < filecount; idx++)
 	{
-		if (vfs_create(filename[idx]))
+		if (!vfs_create(filename[idx]))
 		{
-			printf("Error creating file\n");
+			printf("Error creating file: %s\n", strerror(errno));
 		}
 	}
 	return 0;
