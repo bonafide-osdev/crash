@@ -141,6 +141,7 @@ static int cmd_touch(int filecount, char **filename)
 		printf("Missing file argument\n");
 		return 1;
 	}
+	printf("Creating %i files\n", filecount);
 	for (idx = 0; idx < filecount; idx++)
 	{
 		if (!vfs_create(filename[idx]))
@@ -148,6 +149,7 @@ static int cmd_touch(int filecount, char **filename)
 			printf("Error creating file: %s\n", strerror(errno));
 		}
 	}
+	printf("Done\n");
 	return 0;
 }
 
