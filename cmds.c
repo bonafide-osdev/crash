@@ -142,12 +142,13 @@ static int cmd_touch(int filecount, char **filename)
 		return 1;
 	}
 	printf("Creating %i files\n", filecount);
+	(void)filename;	// (unused while the VFS can't create files: svn r589 reworks it)
 	for (idx = 0; idx < filecount; idx++)
 	{
-		if (!vfs_create(filename[idx]))
-		{
-			printf("Error creating file: %s\n", strerror(errno));
-		}
+		//if (!vfs_create(filename[idx]))
+		//{
+		//	printf("Error creating file: %s\n", strerror(errno));
+		//}
 	}
 	printf("Done\n");
 	return 0;
