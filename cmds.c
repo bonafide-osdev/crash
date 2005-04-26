@@ -133,7 +133,7 @@ static int cmd_help(int discard1, char **discard2)
 	return 0;
 }
 
-static int cmd_touch(int filecount, char **filename)
+static int cmd_open(int filecount, char **filename)
 {
 	int idx;
 	if (filecount < 1)
@@ -142,13 +142,14 @@ static int cmd_touch(int filecount, char **filename)
 		return 1;
 	}
 	printf("Creating %i files\n", filecount);
-	(void)filename;	// (unused while the VFS can't create files: svn r589 reworks it)
 	for (idx = 0; idx < filecount; idx++)
 	{
-		//if (!vfs_create(filename[idx]))
-		//{
-		//	printf("Error creating file: %s\n", strerror(errno));
-		//}
+		vfs_object *file = vfs_open(filename[idx],(mimetype_t){0,0},1); // attempt to open file RO
+		if (!file)
+		{
+			printf("Error opening file: %s\n", strerror(errno));
+		}
+		free(file);	// (nothing reads it yet)
 	}
 	printf("Done\n");
 	return 0;
@@ -166,5 +167,5 @@ static void register_cmds(void)
 	register_command("kmeminfo", "Prints memory usage information from the kernel", cmd_kmeminfo);
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
-	register_command("touch", "Creates files", cmd_touch);
+	register_command("open", "opens a file", cmd_open);
 }
