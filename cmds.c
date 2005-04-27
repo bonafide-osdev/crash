@@ -144,7 +144,7 @@ static int cmd_open(int filecount, char **filename)
 	printf("Creating %i files\n", filecount);
 	for (idx = 0; idx < filecount; idx++)
 	{
-		vfs_object *file = vfs_open(filename[idx],(mimetype_t){0,0},1); // attempt to open file RO
+		vfs_object *file = vfs_open(filename[idx],(mimetype_t){0,0},3); // attempt to open file RW
 		if (!file)
 		{
 			printf("Error opening file: %s\n", strerror(errno));
