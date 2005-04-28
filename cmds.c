@@ -141,13 +141,13 @@ static int cmd_open(int filecount, char **filename)
 		printf("Missing file argument\n");
 		return 1;
 	}
-	printf("Creating %i files\n", filecount);
+	printf("Opening %i files\n", filecount);
 	for (idx = 0; idx < filecount; idx++)
 	{
 		vfs_object *file = vfs_open(filename[idx],(mimetype_t){0,0},3); // attempt to open file RW
 		if (!file)
 		{
-			printf("Error opening file: %s\n", strerror(errno));
+			printf("Error Opening file: %s\n", strerror(errno));
 		}
 		free(file);	// (nothing reads it yet)
 	}
