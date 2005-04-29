@@ -155,6 +155,34 @@ static int cmd_open(int filecount, char **filename)
 	return 0;
 }
 
+static int cmd_read(int filecount, char **filename)
+{
+	int idx;
+	char data[100];
+	if (filecount < 1)
+	{
+		printf("Missing file argument\n");
+		return 1;
+	}
+	printf("Reading %i files\n", filecount);
+	for (idx = 0; idx < filecount; idx++)
+	{
+		vfs_object* vfo = vfs_open(filename[idx],(mimetype_t){0,0},3); // attempt to open file RW
+		if( !vfo )
+		{
+			printf("Error Opening file: %s\n", strerror(errno));
+		}else{
+			if( !vfs_read(vfo,data,100,sizeof(data)) )
+			{
+				printf("Error Reading file: %s\n", strerror(errno));
+			}
+		}
+		free(vfo);	// (its data isn't freed: nothing closes files yet)
+	}
+	printf("Done\n");
+	return 0;
+}
+
 static void register_cmds(void)
 {
 	register_command("killme", "Exits crash", cmd_killme);
@@ -168,4 +196,5 @@ static void register_cmds(void)
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("open", "opens a file", cmd_open);
+	register_command("read", "reads a file", cmd_read);
 }
