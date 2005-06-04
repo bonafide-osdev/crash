@@ -13,7 +13,7 @@
 #include "stdlib.h"
 #include "string.h"
 #include "errno.h"
-#include "console.h"
+#include "console/console.h"
 #include "threads.h"
 #include "ramdisk/ramdisk.h"
 #include "vfs/vfs.h"
