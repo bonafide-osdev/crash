@@ -107,6 +107,29 @@ static int cmd_kerninfo(int count, char **mode)
 	return 0;
 }
 
+// (svn r735)
+static int cmd_modules(int discard1, char **discard2)
+{
+	unsigned i = 0;
+	char name[256];
+	size_t size;
+	(void)discard1;
+	(void)discard2;
+
+	// (index 0 is the kernel's command line)
+	while(get_module_name(i, name, sizeof(name), &size)) {
+		printf("Module %s, ", name);	// (svn's left the name out)
+		if (size == 0)
+			printf("already loaded\n");
+		else
+			printf("of size %u\n", (unsigned)size);
+
+		i++;
+	}
+
+	return 0;
+}
+
 static int cmd_time(int discard1, char **discard2)
 {
 	time_t thetime;
@@ -193,6 +216,7 @@ static void register_cmds(void)
 	register_command("crash", "Reboots the machine", cmd_crash);
 	register_command("kerninfo", "Prints all the kernel information we can get", cmd_kerninfo);
 	register_command("kmeminfo", "Prints memory usage information from the kernel", cmd_kmeminfo);
+	register_command("modules", "Prints multiboot module information", cmd_modules);
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("open", "opens a file", cmd_open);
