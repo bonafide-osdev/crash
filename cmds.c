@@ -195,9 +195,15 @@ static int cmd_read(int filecount, char **filename)
 		{
 			printf("Error Opening file: %s\n", strerror(errno));
 		}else{
-			if( !vfs_read(vfo,data,100,sizeof(data)) )
+			// (from the start of the file, svn r745)
+			int got = vfs_read(vfo,data,0,11);
+			if( !got )
 			{
 				printf("Error Reading file: %s\n", strerror(errno));
+			}else{
+				// (svn's read into vfo itself, and printed it unterminated)
+				data[got] = '\0';
+				printf("File starts:'%s'\n",data);
 			}
 		}
 		free(vfo);	// (its data isn't freed: nothing closes files yet)
