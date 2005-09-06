@@ -53,8 +53,8 @@ static int cmd_meminfo(int count, char **mode)
 {
 	size_t used, free_mem, total;
 
-	used = (shared_page->mem_total - shared_page->mem_free);
-	free_mem = shared_page->mem_free;
+	used = shared_page->mem_used;
+	free_mem = shared_page->mem_total - shared_page->mem_used;
 	total = shared_page->mem_total;
 	if (count > 0 && !strcmp(mode[0], "-k"))
 	{
@@ -66,67 +66,24 @@ static int cmd_meminfo(int count, char **mode)
 	return 0;
 }
 
-static int cmd_crash(int discard1, char **discard2)
-{
-	(void)discard1;
-	(void)discard2;
-	reset_cpu();
-}
-
-// The kernel's own memory report, on its debug output
-static int cmd_kmeminfo(int discard1, char **discard2)
-{
-	(void)discard1;
-	(void)discard2;
-	print_mem_info();
-	return 0;
-}
-
-// The kernel's shared page: threads, memory (in pages, or with -k in KiB)
+// The kernel's shared page: memory (in pages, or with -k in KiB)
 // and time
 static int cmd_kerninfo(int count, char **mode)
 {
 	size_t used, free_mem, total;
-	thread_num thread;
 
-	used = (shared_page->mem_total - shared_page->mem_free);
-	free_mem = shared_page->mem_free;
+	used = shared_page->mem_used;
+	free_mem = shared_page->mem_total - shared_page->mem_used;
 	total = shared_page->mem_total;
-	thread = shared_page->current_thread;
 	if (count > 0 && !strcmp(mode[0], "-k"))
 	{
 		used *= 4;
 		free_mem *= 4;
 		total *= 4;
 	}
-	printf("-Threads-\nCurrent: %X:%X\nContext Switches: %u\nThread Switches: %u\n\n-Memory-\nUsed: %u\nFree: %u\nTotal: %u\n\nTime: %u\n\n",
-		(unsigned)thread.pid, (unsigned)thread.tid,
-		(unsigned)shared_page->context_switches, (unsigned)shared_page->thread_switches,
+	printf("-Memory-\nUsed: %u\nFree: %u\nTotal: %u\n\nTime: %u\n\n",
 		(unsigned)used, (unsigned)free_mem, (unsigned)total,
 		(unsigned)shared_page->time);
-	return 0;
-}
-
-// (svn r735)
-static int cmd_modules(int discard1, char **discard2)
-{
-	unsigned i = 0;
-	char name[256];
-	size_t size;
-	(void)discard1;
-	(void)discard2;
-
-	// (index 0 is the kernel's command line)
-	while(get_module_name(i, name, sizeof(name), &size)) {
-		printf("Module %s, ", name);	// (svn's left the name out)
-		if (size == 0)
-			printf("already loaded\n");
-		else
-			printf("of size %u\n", (unsigned)size);
-
-		i++;
-	}
-
 	return 0;
 }
 
@@ -219,10 +176,7 @@ static void register_cmds(void)
 	register_command("echo", "Echos any arguments", cmd_echo);
 	register_command("list", "Echos any arguments, with a newline after each", cmd_list);
 	register_command("meminfo", "Prints memory information", cmd_meminfo);
-	register_command("crash", "Reboots the machine", cmd_crash);
 	register_command("kerninfo", "Prints all the kernel information we can get", cmd_kerninfo);
-	register_command("kmeminfo", "Prints memory usage information from the kernel", cmd_kmeminfo);
-	register_command("modules", "Prints multiboot module information", cmd_modules);
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("open", "opens a file", cmd_open);

@@ -15,7 +15,6 @@
 #include "errno.h"
 #include "console/console.h"
 #include "threads.h"
-#include "ramdisk/ramdisk.h"
 #include "vfs/vfs.h"
 
 #define printf	dprintf
@@ -177,16 +176,14 @@ void entry(void)
 	}
 	console *our_console;
 	size_2d console_size;
-	ramdisk_request_header header;
-	thread_num console_thread = { INVALID_PID, INVALID_TID };
-	thread_num lconsole_thread = { INVALID_PID, INVALID_TID };
-	thread_num target_thread = { INVALID_PID, INVALID_TID };
+	pid_t console_pid = INVALID_PID;
+	pid_t lconsole_pid = INVALID_PID;
 
 	do
 	{
-		console_thread = find_ipc_name("console");
+		console_pid = find_ipc_name("console");
 		yield();
-	} while (console_thread.pid == INVALID_PID);
+	} while (console_pid == INVALID_PID);
 
 	console_size.x = 80;
 	console_size.y = 25;
@@ -194,22 +191,13 @@ void entry(void)
 
 	set_default_console(our_console);
 
-	do
-	{
-		target_thread = find_ipc_name("ramdisk");
-		yield();
-	} while (target_thread.pid == INVALID_PID);
-	header.blocksize = 512;
-	header.size = 20;
-	ramdisk_send_request(target_thread, CODE_ramdisk_create, header, "rd0", 4);
-
 	// show our console on the screen
 	do
 	{
-		lconsole_thread = find_ipc_name("lconsole");
+		lconsole_pid = find_ipc_name("lconsole");
 		yield();
-	} while (lconsole_thread.pid == INVALID_PID);
-	send_ipc(lconsole_thread, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
+	} while (lconsole_pid == INVALID_PID);
+	post_ipc(lconsole_pid, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
 
 	printf("crash %s started\n", CRASH_VERSION);
 	register_cmds();
