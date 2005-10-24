@@ -179,6 +179,8 @@ void entry(void)
 	pid_t console_pid = INVALID_PID;
 	pid_t lconsole_pid = INVALID_PID;
 
+	set_ipc_name("crash");
+
 	do
 	{
 		console_pid = find_ipc_name("console");
