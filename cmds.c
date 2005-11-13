@@ -169,6 +169,15 @@ static int cmd_read(int filecount, char **filename)
 	return 0;
 }
 
+// Something that programs aren't allowed to do
+static int cmd_crash(int discard1, char **discard2)
+{
+	(void)discard1;
+	(void)discard2;
+	__asm__ volatile("hlt");
+	return 0;
+}
+
 static void register_cmds(void)
 {
 	register_command("killme", "Exits crash", cmd_killme);
@@ -181,4 +190,5 @@ static void register_cmds(void)
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("open", "opens a file", cmd_open);
 	register_command("read", "reads a file", cmd_read);
+	register_command("crash", "Crashes", cmd_crash);
 }
