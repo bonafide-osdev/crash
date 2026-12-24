@@ -372,12 +372,86 @@ static void print_address(u32 ip)
 	printf("%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16) & 0xFF, (unsigned)(ip >> 8) & 0xFF, (unsigned)ip & 0xFF);
 }
 
-// List the network cards
+// Read "10.0.2.77/24", which has how many bits of it are the network's
+static bool read_network(const char *text, u32 *ip, u32 *netmask)
+{
+	char address[16];
+	const char *slash = strchr(text, '/');
+	char *end;
+	if (slash == NULL || slash[1] < '0' || slash[1] > '9' || (size_t)(slash - text) >= sizeof(address))
+	{
+		return false;
+	}
+	memcpy(address, text, slash - text);
+	address[slash - text] = '\0';
+	const unsigned long bits = strtoul(slash + 1, &end, 10);
+	if (*end != '\0' || bits < 1 || bits > 32)
+	{
+		return false;
+	}
+	*netmask = 0xFFFFFFFF << (32 - bits);
+	return udp_address(address, ip);
+}
+
+// Change what one of them does. false: it isn't something that we know
+static bool read_change(int count, char **arg, net_device_set *set)
+{
+	if (count == 2 && strcmp(arg[1], "auto") == 0)
+	{
+		set->what = net_set_auto;
+		return true;
+	}
+	if (count == 3 && strcmp(arg[1], "dns") == 0)
+	{
+		set->what = net_set_dns;
+		return strcmp(arg[2], "auto") == 0 || udp_address(arg[2], &set->dns);
+	}
+	if (count >= 3 && count <= 5 && strcmp(arg[1], "address") == 0)
+	{
+		set->what = net_set_address;
+		return read_network(arg[2], &set->ip, &set->netmask) && (count < 4 || udp_address(arg[3], &set->gateway))
+			&& (count < 5 || udp_address(arg[4], &set->dns));
+	}
+	return false;
+}
+
+static int change_network(int count, char **arg)
+{
+	net_device_set set = { 0 };
+	const int which = atoi(arg[0]);
+	if (which < 1 || !read_change(count, arg, &set))
+	{
+		printf("Usage: network\n"
+			"       network CARD address IP/BITS [GATEWAY [DNS]]\n"
+			"       network CARD dns IP     (or auto)\n"
+			"       network CARD auto       (ask a DHCP server)\n");
+		return 1;
+	}
+	switch (net_device_change(which - 1, &set))
+	{
+		case net_udp_ok:
+			return 0;
+		case net_udp_nothing:
+			printf("There's no network card %d\n", which);
+			break;
+		case net_udp_not_allowed:
+			printf("You're not allowed to\n");
+			break;
+		default:
+			printf("It can't be that\n");
+			break;
+	}
+	return 1;
+}
+
+// List the network cards, or change one
 static int cmd_network(int count, char **arg)
 {
 	net_device_info info;
-	(void)count;
-	(void)arg;
+	if (count > 0)
+	{
+		return change_network(count, arg);
+	}
 	for (u32 i = 0; net_device(i, &info); i++)
 	{
 		printf("%u: %02x:%02x:%02x:%02x:%02x:%02x ", (unsigned)i + 1, info.mac[0], info.mac[1], info.mac[2],
@@ -395,7 +469,12 @@ static int cmd_network(int count, char **arg)
 			printf(", through ");
 			print_address(info.gateway);
 		}
-		printf("%s\n", info.link_local ? " (there's no DHCP server)" : "");
+		if (info.dns != 0)
+		{
+			printf(", DNS ");
+			print_address(info.dns);
+		}
+		printf("%s\n", info.link_local ? " (there's no DHCP server)" : info.by_hand ? " (by hand)" : "");
 	}
 	return 0;
 }
@@ -813,7 +892,7 @@ static void register_cmds(void)
 	register_command("new", "Runs a program in a new terminal: new PROGRAM [ARGUMENTS]", cmd_new);
 	register_command("machines", "Lists the machines that run BFOS on our networks", cmd_machines);
 	register_command("on", "Runs a program on another machine: on MACHINE PROGRAM [ARGUMENTS]", cmd_on);
-	register_command("network", "Lists the network cards, and their addresses", cmd_network);
+	register_command("network", "Lists the network cards and their addresses, or sets one: network 1 address IP/BITS [GATEWAY [DNS]]", cmd_network);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
 	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);
 	register_command("lookup", "Finds a name's addresses: lookup NAME", cmd_lookup);
