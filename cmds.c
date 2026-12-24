@@ -121,6 +121,89 @@ static int cmd_read(int filecount, char **filename)
 	return 0;
 }
 
+// Copy the rest of one file into another. false: it didn't work
+static bool copy_all(FILE *from, FILE *to)
+{
+	char data[1024];
+	size_t got;
+	while ((got = fread(data, 1, sizeof(data), from)) > 0)
+	{
+		if (fwrite(data, 1, got, to) < got)
+		{
+			return false;
+		}
+	}
+	return !ferror(from);
+}
+
+static int cmd_copy(int count, char **name)
+{
+	if (count != 2)
+	{
+		printf("Usage: copy FROM TO\n");
+		return 1;
+	}
+	FILE *from = fopen(name[0], "rb");
+	FILE *to = (from != NULL) ? fopen(name[1], "wb") : NULL;
+	bool ok = (to != NULL && copy_all(from, to));
+	if (to != NULL && fclose(to) != 0)
+	{
+		ok = false;
+	}
+	if (!ok)
+	{
+		printf("Couldn't copy it (%s)\n", strerror(errno));
+	}
+	if (from != NULL)
+	{
+		fclose(from);
+	}
+	return 0;
+}
+
+// Put a line of text in a file
+static void put_line(int count, char **arg, const char *mode)
+{
+	FILE *file = (count == 2) ? fopen(arg[0], mode) : NULL;
+	if (count != 2)
+	{
+		printf("Usage: write FILE \"TEXT\" (or append)\n");
+	}
+	else if (file == NULL || fprintf(file, "%s\n", arg[1]) < 0 || fflush(file) != 0)
+	{
+		printf("Couldn't write it (%s)\n", strerror(errno));
+	}
+	if (file != NULL)
+	{
+		fclose(file);
+	}
+}
+
+static int cmd_write(int count, char **arg)
+{
+	put_line(count, arg, "w");
+	return 0;
+}
+
+static int cmd_append(int count, char **arg)
+{
+	put_line(count, arg, "a");
+	return 0;
+}
+
+static int cmd_delete(int count, char **name)
+{
+	int idx;
+	for (idx = 0; idx < count; idx++)
+	{
+		if (remove(name[idx]) != 0)
+		{
+			printf("Couldn't delete %s (%s)\n", name[idx], strerror(errno));
+		}
+	}
+	return 0;
+}
+
 static void print_packet(const char *data, int length, u32 ip, u16 port)
 {
 	printf("%u.%u.%u.%u:%u said: ", (unsigned)(ip >> 24), (unsigned)(ip >> 16) & 0xFF,
@@ -212,6 +295,10 @@ static void register_cmds(void)
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("read", "Prints a file", cmd_read);
+	register_command("copy", "Copies a file: copy FROM TO", cmd_copy);
+	register_command("write", "Makes a file with a line of text: write FILE \"TEXT\"", cmd_write);
+	register_command("append", "Adds a line of text to a file", cmd_append);
+	register_command("delete", "Deletes files", cmd_delete);
 	register_command("run", "Starts a program", cmd_run);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
 	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);
