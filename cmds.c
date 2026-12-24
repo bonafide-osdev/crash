@@ -1,4 +1,6 @@
 #include "time.h"
+#include <sys/stat.h>
+#include <unistd.h>
 
 static int cmd_killme(int discard1, char **discard2)
 {
@@ -299,6 +301,32 @@ static int cmd_delete(int count, char **name)
 	return 0;
 }
 
+static int cmd_mkdir(int count, char **name)
+{
+	int idx;
+	for (idx = 0; idx < count; idx++)
+	{
+		if (mkdir(name[idx], 0777) != 0)
+		{
+			printf("Couldn't make %s (%s)\n", name[idx], strerror(errno));
+		}
+	}
+	return 0;
+}
+
+static int cmd_rmdir(int count, char **name)
+{
+	int idx;
+	for (idx = 0; idx < count; idx++)
+	{
+		if (rmdir(name[idx]) != 0)
+		{
+			printf("Couldn't delete %s (%s)\n", name[idx], strerror(errno));
+		}
+	}
+	return 0;
+}
+
 static void print_packet(const char *data, int length, u32 ip, u16 port)
 {
 	printf("%u.%u.%u.%u:%u said: ", (unsigned)(ip >> 24), (unsigned)(ip >> 16) & 0xFF,
@@ -397,6 +425,8 @@ static void register_cmds(void)
 	register_command("write", "Makes a file with a line of text: write FILE \"TEXT\"", cmd_write);
 	register_command("append", "Adds a line of text to a file", cmd_append);
 	register_command("delete", "Deletes files", cmd_delete);
+	register_command("mkdir", "Makes directories", cmd_mkdir);
+	register_command("rmdir", "Deletes empty directories", cmd_rmdir);
 	register_command("run", "Starts a program", cmd_run);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
 	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);
