@@ -223,6 +223,20 @@ static int cmd_ls(int count, char **arg)
 	return 0;
 }
 
+static int cmd_rename(int count, char **arg)
+{
+	if (count != 2)
+	{
+		printf("Usage: rename FROM TO\n");
+		return 1;
+	}
+	if (rename(arg[0], arg[1]) != 0)
+	{
+		printf("Couldn't rename %s (%s)\n", arg[0], strerror(errno));
+	}
+	return 0;
+}
+
 static int cmd_cd(int count, char **arg)
 {
 	const char *path = (count > 0) ? arg[0] : "/";
@@ -897,6 +911,7 @@ static void register_cmds(void)
 	register_command("write", "Makes a file with a line of text: write FILE \"TEXT\"", cmd_write);
 	register_command("append", "Adds a line of text to a file", cmd_append);
 	register_command("delete", "Deletes files", cmd_delete);
+	register_command("rename", "Renames or moves a file or directory: rename FROM TO", cmd_rename);
 	register_command("mkdir", "Makes directories", cmd_mkdir);
 	register_command("rmdir", "Deletes empty directories", cmd_rmdir);
 	register_command("run", "Starts a program, and doesn't wait: run PROGRAM [ARGUMENTS]", cmd_run);
