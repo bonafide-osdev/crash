@@ -81,8 +81,30 @@ static int cmd_help(int discard1, char **discard2)
 
 // Starting other programs, which are this one's user's too.
 //
-// Programs are at this path, with a .bin after their name. (Or it's one that loader has, or its whole path)
-#define PROGRAMS "/bfos/progs/"
+// They're in the directories that PATH says, perhaps with a .bin after their name. (Or it's one that loader has,
+// or its whole path)
+#define PATH "/bfos/progs:/tools/bin"
+
+// Find a program's file, if there is one
+static bool find_program(const char *name, char *path, size_t size)
+{
+	const char *next = getenv("PATH");
+	while (next != NULL && *next != '\0')
+	{
+		const size_t length = strcspn(next, ":");
+		for (int ending = 0; ending < 2; ending++)
+		{
+			struct stat s;
+			if (snprintf(path, size, "%.*s/%s%s", (int)length, next, name, ending ? ".bin" : "") < (int)size
+				&& stat(path, &s) == 0 && S_ISREG(s.st_mode))
+			{
+				return true;
+			}
+		}
+		next += length + (next[length] == ':');
+	}
+	return false;
+}
 
 // Start one. arg[0] is its name. (What it prints is for p, if that isn't NULL.) host is which
 // machine it's on: 0 is this one
@@ -93,7 +115,7 @@ static bool find_and_run(u32 host, int count, char **arg, program *p)
 	{
 		return true;
 	}
-	return strchr(arg[0], '/') == NULL && snprintf(path, sizeof(path), PROGRAMS "%s.bin", arg[0]) < (int)sizeof(path)
+	return strchr(arg[0], '/') == NULL && find_program(arg[0], path, sizeof(path))
 		&& program_run_on(host, path, count, arg, 0, p);
 }
 
@@ -143,14 +165,9 @@ static int cmd_new(int count, char **arg)
 		all[idx + 1] = arg[idx];
 	}
 	// (terminal only knows whole paths, and what loader has)
-	if (strchr(arg[0], '/') == NULL && snprintf(path, sizeof(path), PROGRAMS "%s.bin", arg[0]) < (int)sizeof(path))
+	if (strchr(arg[0], '/') == NULL && find_program(arg[0], path, sizeof(path)))
 	{
-		FILE *file = fopen(path, "r");
-		if (file != NULL)
-		{
-			fclose(file);
-			all[1] = path;
-		}
+		all[1] = path;
 	}
 	printf(find_and_run(0, count + 1, all, NULL) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
 	return 0;
@@ -896,6 +913,7 @@ static int cmd_crash(int discard1, char **discard2)
 
 static void register_cmds(void)
 {
+	setenv("PATH", PATH, 0); // (what it starts have it too)
 	register_command("killme", "Exits crash", cmd_killme);
 	register_command("dragon88", "Try it.", cmd_dragon88);
 	register_command("echo", "Echos any arguments", cmd_echo);
