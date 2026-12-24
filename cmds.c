@@ -335,6 +335,43 @@ static int cmd_network(int count, char **arg)
 	return 0;
 }
 
+// List the machines that run BFOS on our networks
+static int cmd_machines(int count, char **arg)
+{
+	static const char *const states[] = { "", "this one", "new", "here", "quiet" };
+	static cap_id cluster = { CAP_ALL };
+	cluster_answer a;
+	(void)count;
+	(void)arg;
+	if (cluster.id == CAP_ALL)
+	{
+		cluster = auth_get_service("cluster");
+	}
+	for (u32 i = 0;; i++)
+	{
+		cluster_ask ask = { .header = { CLUSTER_MACHINE, sizeof(ask) - sizeof(net_packet) }, .which = i };
+		cap_id from = cluster;
+		if (cluster.id == 0 || cluster.id == CAP_ALL || !ipc_reply(cluster, &ask, sizeof(ask), NULL, 0)
+			|| ipc_recv(&from, &a, sizeof(a), NULL, 0, true) != sizeof(a))
+		{
+			printf("Nothing knows\n");
+			cluster.id = CAP_ALL;
+			return 1;
+		}
+		if (!a.ok)
+		{
+			return 0;
+		}
+		printf("%08x  %-8s  %-5s  ", (unsigned)a.machine.id, (a.machine.state <= cluster_quiet) ? states[a.machine.state] : "?",
+			(a.machine.arch == cluster_amd64) ? "AMD64" : "x86");
+		if (i != 0)
+		{
+			print_address(a.machine.ip);
+		}
+		printf("\n");
+	}
+}
+
 static void print_packet(const char *data, int length, u32 ip, u16 port)
 {
 	print_address(ip);
@@ -436,6 +473,7 @@ static void register_cmds(void)
 	register_command("mkdir", "Makes directories", cmd_mkdir);
 	register_command("rmdir", "Deletes empty directories", cmd_rmdir);
 	register_command("run", "Starts a program", cmd_run);
+	register_command("machines", "Lists the machines that run BFOS on our networks", cmd_machines);
 	register_command("network", "Lists the network cards, and their addresses", cmd_network);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
 	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);

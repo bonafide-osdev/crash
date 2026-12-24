@@ -17,6 +17,7 @@
 #include "auth/auth.h"
 #include "con/con.h"
 #include "loader/start.h"
+#include "net/cluster.h"
 #include "net/udp.h"
 #include "thing/thing.h"
 #include "vfs/file.h"
