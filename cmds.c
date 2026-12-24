@@ -302,10 +302,43 @@ static int cmd_rmdir(int count, char **name)
 	return 0;
 }
 
+static void print_address(u32 ip)
+{
+	printf("%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16) & 0xFF, (unsigned)(ip >> 8) & 0xFF, (unsigned)ip & 0xFF);
+}
+
+// List the network cards
+static int cmd_network(int count, char **arg)
+{
+	net_device_info info;
+	(void)count;
+	(void)arg;
+	for (u32 i = 0; net_device(i, &info); i++)
+	{
+		printf("%u: %02x:%02x:%02x:%02x:%02x:%02x ", (unsigned)i + 1, info.mac[0], info.mac[1], info.mac[2],
+			info.mac[3], info.mac[4], info.mac[5]);
+		if (info.ip == 0)
+		{
+			printf("has no address yet");
+		}
+		else
+		{
+			print_address(info.ip);
+		}
+		if (info.gateway != 0)
+		{
+			printf(", through ");
+			print_address(info.gateway);
+		}
+		printf("%s\n", info.link_local ? " (there's no DHCP server)" : "");
+	}
+	return 0;
+}
+
 static void print_packet(const char *data, int length, u32 ip, u16 port)
 {
-	printf("%u.%u.%u.%u:%u said: ", (unsigned)(ip >> 24), (unsigned)(ip >> 16) & 0xFF,
-		(unsigned)(ip >> 8) & 0xFF, (unsigned)ip & 0xFF, port);
+	print_address(ip);
+	printf(":%u said: ", port);
 	fwrite(data, 1, length, stdout);
 	printf("\n");
 }
@@ -403,6 +436,7 @@ static void register_cmds(void)
 	register_command("mkdir", "Makes directories", cmd_mkdir);
 	register_command("rmdir", "Deletes empty directories", cmd_rmdir);
 	register_command("run", "Starts a program", cmd_run);
+	register_command("network", "Lists the network cards, and their addresses", cmd_network);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
 	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);
 	register_command("crash", "Crashes", cmd_crash);
