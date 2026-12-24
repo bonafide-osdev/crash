@@ -100,27 +100,27 @@ static void get_command(void)
 
 static void parse_command(void)
 {
-	// The command ends at the first space or tab outside double quotes. In
-	// it \\, \<space>, \<tab> and \" stand for the character and \n for a
+	// The command ends at the first space or tab outside quotes. In
+	// it (but not in single ones) \\, \<space>, \<tab> and \" stand for the character and \n for a
 	// newline; the quotes are kept
 	size_t in, out = 0;
-	bool quoted = false;
+	char quoted = '\0'; // (which sort it's in)
 	for (in = 0; commandline[in] != '\0' && (quoted || (commandline[in] != ' ' && commandline[in] != '\t')); in++)
 	{
 		char c = commandline[in];
 		char next = commandline[in + 1];
-		if (c == '\\' && (next == '\\' || next == ' ' || next == '\t' || next == '"' || next == 'n'))
+		if (quoted != '\'' && c == '\\' && (next == '\\' || next == ' ' || next == '\t' || next == '"' || next == 'n'))
 		{
 			in++;
 			c = (next == 'n') ? '\n' : next;
 		}
-		else if (c == '"')
+		else if (quoted ? c == quoted : (c == '"' || c == '\''))
 		{
-			quoted = !quoted;
+			quoted = quoted ? '\0' : c;
 		}
 		commandline[out++] = c;
 	}
-	// The arguments follow, split at spaces and tabs outside double quotes (none
+	// The arguments follow, split at spaces and tabs outside quotes (none
 	// when nothing follows the command; past MAX_ARGUMENTS the rest stays in the
 	// last). In them \\, \", \<space>, \<tab> and \n are a backslash, a
 	// quote, a space, a tab and a newline; the quotes go
@@ -128,18 +128,18 @@ static void parse_command(void)
 	const char *argstring = from;
 	size_t a = 0;
 	numargs = 0;
-	quoted = false;
+	quoted = '\0';
 	for (; *from != '\0'; from++)
 	{
 		char c = *from;
-		if (c == '\\' && (from[1] == '\\' || from[1] == '"' || from[1] == ' ' || from[1] == '\t' || from[1] == 'n'))
+		if (quoted != '\'' && c == '\\' && (from[1] == '\\' || from[1] == '"' || from[1] == ' ' || from[1] == '\t' || from[1] == 'n'))
 		{
 			from++;
 			c = (*from == 'n') ? '\n' : *from;
 		}
-		else if (c == '"')
+		else if (quoted ? c == quoted : (c == '"' || c == '\''))
 		{
-			quoted = !quoted;
+			quoted = quoted ? '\0' : c;
 			continue;
 		}
 		else if ((c == ' ' || c == '\t') && !quoted && numargs < MAX_ARGUMENTS - 1)
