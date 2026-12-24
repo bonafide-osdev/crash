@@ -148,35 +148,10 @@ static bool print_directory(const char *path)
 	return count == 0;
 }
 
-// The next file system. false: there are no more
-static bool next_mount(u32 idx, vfs_mount *mount)
-{
-	return vfs_mounts(idx, mount, 1) == 1;
-}
-
-// List a directory. If it doesn't say which file system, it's on all that have it
 static int cmd_ls(int count, char **arg)
 {
 	const char *path = (count > 0) ? arg[0] : "/";
-	char full[VFS_PATH_MAX];
-	vfs_mount mount;
-	bool found = false;
-	u32 idx;
-	if (path[0] == ':')
-	{
-		found = print_directory(path);
-	}
-	for (idx = 0; path[0] != ':' && next_mount(idx, &mount); idx++)
-	{
-		if (snprintf(full, sizeof(full), ":%s:%s", mount.name, path) >= (int)sizeof(full)
-			|| vfs_list(full, 0, NULL, 0) < 0)
-		{
-			continue;	// (it doesn't have it)
-		}
-		printf("%s\n", full);
-		found = print_directory(full) || found;
-	}
-	if (!found)
+	if (!print_directory(path))
 	{
 		printf("There isn't a %s\n", path);
 	}
@@ -200,7 +175,7 @@ static int cmd_mounts(int discard1, char **discard2)
 	u32 idx;
 	(void)discard1;
 	(void)discard2;
-	for (idx = 0; next_mount(idx, &mount); idx++)
+	for (idx = 0; vfs_mounts(idx, &mount, 1) == 1; idx++)
 	{
 		char name[20];
 		snprintf(name, sizeof(name), ":%s:", mount.name);
