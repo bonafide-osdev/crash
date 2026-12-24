@@ -181,6 +181,17 @@ static int cmd_ls(int count, char **arg)
 	return 0;
 }
 
+static int cmd_sync(int discard1, char **discard2)
+{
+	(void)discard1;
+	(void)discard2;
+	if (!vfs_sync())
+	{
+		printf("Some of what's been written might not be safe\n");
+	}
+	return 0;
+}
+
 static int cmd_mounts(int discard1, char **discard2)
 {
 	vfs_mount mount;
@@ -381,6 +392,7 @@ static void register_cmds(void)
 	register_command("read", "Prints a file", cmd_read);
 	register_command("ls", "Lists what's in a directory: ls PATH", cmd_ls);
 	register_command("mounts", "Lists the file systems", cmd_mounts);
+	register_command("sync", "Waits until files that have been written are safe", cmd_sync);
 	register_command("copy", "Copies a file: copy FROM TO", cmd_copy);
 	register_command("write", "Makes a file with a line of text: write FILE \"TEXT\"", cmd_write);
 	register_command("append", "Adds a line of text to a file", cmd_append);
