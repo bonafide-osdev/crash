@@ -8,16 +8,15 @@
 #define MAX_ARGUMENTS		8
 #define MAX_ARGUMENT_LENGTH	MAX_COMMAND_LENGTH
 
-#include "os.h"
-#include "diag.h"
-#include "stdlib.h"
+#include "stdio.h"
 #include "string.h"
-#include "errno.h"
-#include "console/console.h"
-#include "threads.h"
-#include "vfs/vfs.h"
+#include "sys/os.h"
+#include "extra/diag.h"
+#include "auth/auth.h"
+#include "con/con.h"
+#include "loader/start.h"
+#include "thing/thing.h"
 
-#define printf	dprintf
 typedef int(*crash_cmdcallback)(int argc, char **argv);
 
 static char prompt[MAX_PROMPT_LENGTH];
@@ -25,7 +24,7 @@ static char commandline[MAX_COMMAND_LENGTH];
 static char argbuf[MAX_ARGUMENTS][MAX_ARGUMENT_LENGTH];
 static char *args[MAX_ARGUMENTS];
 static int numargs = 0;
-static u8 done = 0;
+static bool done = false;
 static int numcommands = 0;
 static char commandstr[MAX_COMMANDS][MAX_COMMANDNAME_LENGTH];
 static char commanddesc[MAX_COMMANDS][MAX_COMMANDDESC_LENGTH];
@@ -53,6 +52,7 @@ static int register_command(const char *name, const char *desc, crash_cmdcallbac
 static void prompt_display(void)
 {
 	printf("%s", prompt);
+	fflush(stdout);
 }
 
 static void get_command(void)
@@ -63,15 +63,13 @@ static void get_command(void)
 	while (1)
 	{
 		c = getchar();
-		if(c == 0){
-			yield();
-		}
-		else if (c == '\b')
+		if (c == '\b')
 		{
 			if (len > 0)
 			{
 				commandline[--len] = '\0';
 				printf("\b");
+				fflush(stdout);
 			}
 		}
 		else if (c == '\n' || c == '\r' || c == EOF)
@@ -79,11 +77,12 @@ static void get_command(void)
 			printf("\n");
 			break;
 		}
-		else if (len < MAX_COMMAND_LENGTH - 1)
+		else if (c >= ' ' && c <= '~' && len < MAX_COMMAND_LENGTH - 1)
 		{
 			commandline[len++] = (char)c;
 			commandline[len] = '\0';
 			printf("%c",(char)c);
+			fflush(stdout);
 		}
 	}
 }
@@ -167,39 +166,27 @@ static void run_command(void)
 	}
 }
 
-void entry(void)
+int main(void)
 {
 	int idx;
 	for (idx = 0; idx < MAX_ARGUMENTS; idx++)
 	{
 		args[idx] = argbuf[idx];
 	}
-	console *our_console;
-	size_2d console_size;
-	pid_t console_pid = INVALID_PID;
-	pid_t lconsole_pid = INVALID_PID;
-
-	set_ipc_name("crash");
-
-	do
+	set_description("crash");
+	if (!auth_init_connect())
 	{
-		console_pid = find_ipc_name("console");
-		yield();
-	} while (console_pid == INVALID_PID);
-
-	console_size.x = 80;
-	console_size.y = 25;
-	our_console = console_create(console_size, "tty1");
-
-	set_default_console(our_console);
-
-	// show our console on the screen
-	do
+		return 1;
+	}
+	// (it's whoever started us that sees it)
+	con *our_console = con_create("crash", (size_2d){ 80, 24 });
+	thing *screen = (our_console == NULL) ? NULL : con_to_thing(our_console);
+	if (screen == NULL)
 	{
-		lconsole_pid = find_ipc_name("lconsole");
-		yield();
-	} while (lconsole_pid == INVALID_PID);
-	post_ipc(lconsole_pid, CODE_connect_console, &our_console->id, sizeof(our_console->id), NULL, 0);
+		printf("CRASH: couldn't create a console\n");
+		return 1;
+	}
+	__libc_set_default_output(screen);
 
 	printf("crash %s started\n", CRASH_VERSION);
 	register_cmds();
@@ -210,9 +197,12 @@ void entry(void)
 		prompt_display();
 		get_command();
 		parse_command();
-		run_command();
-		yield();
+		if (commandline[0] != '\0')
+		{
+			run_command();
+		}
 	} while (!done);
 
 	printf("Hanging up...\n");
+	return 0;
 }

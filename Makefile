@@ -1,9 +1,10 @@
 MODULE_NAME = crash
 C_CODE = main.c
-CPP_CODE = 
-ASM_CODE = 
-CLEAN = 
+ASM_CODE =
+CLEAN =
 ALL_TARGETS =
-# (libvfs, which crash uses, is linked with libc since svn r696)
+
+LDOPTS = $(STAGING)/lib/libcon.a $(STAGING)/lib/libauth.a $(STAGING)/lib/libthing.a
+ALL_OBJS = $(STAGING)/lib/libcon.a $(STAGING)/lib/libauth.a $(STAGING)/lib/libthing.a
 
 include $(BUILD_HELPERS)/Makefile.user
