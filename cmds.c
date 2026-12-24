@@ -116,6 +116,79 @@ static int cmd_read(int filecount, char **filename)
 	return 0;
 }
 
+static void print_packet(const char *data, int length, u32 ip, u16 port)
+{
+	printf("%u.%u.%u.%u:%u said: ", (unsigned)(ip >> 24), (unsigned)(ip >> 16) & 0xFF,
+		(unsigned)(ip >> 8) & 0xFF, (unsigned)ip & 0xFF, port);
+	fwrite(data, 1, length, stdout);
+	printf("\n");
+}
+
+static char udp_data[NET_UDP_MAX];
+
+// Send some text with UDP, and print the answer
+static int cmd_send(int count, char **arg)
+{
+	u32 ip = 0;
+	u16 port, from;
+	int got;
+	unsigned long theirs = (count == 3) ? strtoul(arg[1], NULL, 10) : 0;
+	if (count != 3 || !udp_address(arg[0], &ip) || theirs == 0 || theirs > 0xFFFF)
+	{
+		printf("Usage: send ADDRESS PORT TEXT\n");
+		return 1;
+	}
+	port = udp_open(0);
+	if (port == 0 || !udp_send(port, ip, theirs, arg[2], strlen(arg[2])))
+	{
+		printf("Couldn't send it\n");
+	}
+	else if ((got = udp_recv(port, udp_data, sizeof(udp_data), 300, &ip, &from)) < 0)
+	{
+		printf("No answer\n");
+	}
+	else
+	{
+		print_packet(udp_data, got, ip, from);
+	}
+	if (port != 0)
+	{
+		udp_close(port);
+	}
+	return 0;
+}
+
+// Print the next packet that comes to a UDP port, and send it back
+static int cmd_listen(int count, char **arg)
+{
+	u32 ip;
+	u16 from;
+	int got;
+	unsigned long port = (count == 1) ? strtoul(arg[0], NULL, 10) : 0;
+	if (port == 0 || port > 0xFFFF)
+	{
+		printf("Usage: listen PORT\n");
+		return 1;
+	}
+	if (udp_open(port) == 0)
+	{
+		printf("Couldn't have that port\n");
+		return 1;
+	}
+	got = udp_recv(port, udp_data, sizeof(udp_data), 3000, &ip, &from);
+	if (got < 0)
+	{
+		printf("Nothing came\n");
+	}
+	else
+	{
+		print_packet(udp_data, got, ip, from);
+		udp_send(port, ip, from, udp_data, got);
+	}
+	udp_close(port);
+	return 0;
+}
+
 // Something that programs aren't allowed to do
 static int cmd_crash(int discard1, char **discard2)
 {
@@ -135,5 +208,7 @@ static void register_cmds(void)
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("read", "Prints a file", cmd_read);
 	register_command("run", "Starts a program", cmd_run);
+	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
+	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);
 	register_command("crash", "Crashes", cmd_crash);
 }

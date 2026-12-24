@@ -9,12 +9,14 @@
 #define MAX_ARGUMENT_LENGTH	MAX_COMMAND_LENGTH
 
 #include "stdio.h"
+#include "stdlib.h"
 #include "string.h"
 #include "sys/os.h"
 #include "extra/diag.h"
 #include "auth/auth.h"
 #include "con/con.h"
 #include "loader/start.h"
+#include "net/udp.h"
 #include "thing/thing.h"
 #include "vfs/file.h"
 
