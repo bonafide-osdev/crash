@@ -79,19 +79,79 @@ static int cmd_help(int discard1, char **discard2)
 	return 0;
 }
 
-// Start another program, which is this one's user's too
-static int cmd_run(int count, char **name)
+// Starting other programs, which are this one's user's too.
+//
+// Programs are at this path, with a .bin after their name. (Or it's one that loader has, or its whole path)
+#define PROGRAMS "/bfos/progs/"
+
+// Start one. arg[0] is its name. (What it prints comes from cap, if that isn't NULL)
+static bool find_and_run(int count, char **arg, cap_id *cap)
 {
-	int idx;
+	char path[256];
+	if (program_run(arg[0], count, arg, 0, cap))
+	{
+		return true;
+	}
+	return strchr(arg[0], '/') == NULL && snprintf(path, sizeof(path), PROGRAMS "%s.bin", arg[0]) < (int)sizeof(path)
+		&& program_run(path, count, arg, 0, cap);
+}
+
+// Run one here, and wait for it to end. false: there isn't one
+static bool run_here(int count, char **arg)
+{
+	cap_id program;
+	if (!find_and_run(count, arg, &program))
+	{
+		return false;
+	}
+	int status = program_wait(program);
+	if (status == PROGRAM_CRASHED)
+	{
+		printf("%s stopped without saying why\n", arg[0]);
+	}
+	else if (status != 0)
+	{
+		printf("(%s returned %d)\n", arg[0], status);
+	}
+	return true;
+}
+
+static int cmd_run(int count, char **arg)
+{
 	if (count < 1)
 	{
-		printf("Missing program argument\n");
+		printf("Usage: run PROGRAM [ARGUMENTS]\n");
 		return 1;
 	}
-	for (idx = 0; idx < count; idx++)
+	printf(find_and_run(count, arg, NULL) ? "Started %s\n" : "Couldn't start %s\n", arg[0]);
+	return 0;
+}
+
+// The same, but with a console of its own
+static int cmd_new(int count, char **arg)
+{
+	static char name[] = "terminal", path[256];
+	char *all[MAX_ARGUMENTS + 1] = { name };
+	if (count < 1)
 	{
-		printf(program_start(name[idx], 0) ? "Started %s\n" : "Couldn't start %s\n", name[idx]);
+		printf("Usage: new PROGRAM [ARGUMENTS]\n");
+		return 1;
 	}
+	for (int idx = 0; idx < count; idx++)
+	{
+		all[idx + 1] = arg[idx];
+	}
+	// (terminal only knows whole paths, and what loader has)
+	if (strchr(arg[0], '/') == NULL && snprintf(path, sizeof(path), PROGRAMS "%s.bin", arg[0]) < (int)sizeof(path))
+	{
+		FILE *file = fopen(path, "r");
+		if (file != NULL)
+		{
+			fclose(file);
+			all[1] = path;
+		}
+	}
+	printf(find_and_run(count + 1, all, NULL) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
 	return 0;
 }
 
@@ -710,7 +770,8 @@ static void register_cmds(void)
 	register_command("delete", "Deletes files", cmd_delete);
 	register_command("mkdir", "Makes directories", cmd_mkdir);
 	register_command("rmdir", "Deletes empty directories", cmd_rmdir);
-	register_command("run", "Starts a program", cmd_run);
+	register_command("run", "Starts a program, and doesn't wait: run PROGRAM [ARGUMENTS]", cmd_run);
+	register_command("new", "Runs a program in a new terminal: new PROGRAM [ARGUMENTS]", cmd_new);
 	register_command("machines", "Lists the machines that run BFOS on our networks", cmd_machines);
 	register_command("network", "Lists the network cards, and their addresses", cmd_network);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);

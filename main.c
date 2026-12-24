@@ -166,8 +166,16 @@ static void run_command(void)
 	}
 	if (idx == numcommands)
 	{
-		printf("Command not found: %s\n", commandline);
-		//printf(commandline);
+		// It could be a program
+		char *arg[MAX_ARGUMENTS + 1] = { commandline };
+		for (idx = 0; idx < numargs; idx++)
+		{
+			arg[idx + 1] = args[idx];
+		}
+		if (!run_here(numargs + 1, arg))
+		{
+			printf("Command not found: %s\n", commandline);
+		}
 	}
 }
 
