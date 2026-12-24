@@ -405,7 +405,7 @@ static int cmd_send(int count, char **arg)
 	}
 	else if ((got = udp_recv(port, udp_data, sizeof(udp_data), 300, &ip, &from)) < 0)
 	{
-		printf("No answer\n");
+		printf(got == -2 ? "Nobody has that port\n" : "No answer\n");
 	}
 	else
 	{
