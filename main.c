@@ -16,6 +16,7 @@
 #include "con/con.h"
 #include "loader/start.h"
 #include "thing/thing.h"
+#include "vfs/file.h"
 
 typedef int(*crash_cmdcallback)(int argc, char **argv);
 

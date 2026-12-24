@@ -89,6 +89,33 @@ static int cmd_run(int count, char **name)
 	return 0;
 }
 
+// Print files
+static int cmd_read(int filecount, char **filename)
+{
+	int idx;
+	if (filecount < 1)
+	{
+		printf("Missing file argument\n");
+		return 1;
+	}
+	for (idx = 0; idx < filecount; idx++)
+	{
+		static char data[VFS_FILE_READ_MAX];
+		u64 at = 0;
+		int got;
+		while ((got = vfs_read(filename[idx], at, data, sizeof(data), NULL)) > 0)
+		{
+			fwrite(data, 1, got, stdout);
+			at += got;
+		}
+		if (got < 0)
+		{
+			printf("Error Reading file: %s\n", filename[idx]);
+		}
+	}
+	return 0;
+}
+
 // Something that programs aren't allowed to do
 static int cmd_crash(int discard1, char **discard2)
 {
@@ -106,6 +133,7 @@ static void register_cmds(void)
 	register_command("list", "Echos any arguments, with a newline after each", cmd_list);
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
+	register_command("read", "Prints a file", cmd_read);
 	register_command("run", "Starts a program", cmd_run);
 	register_command("crash", "Crashes", cmd_crash);
 }
