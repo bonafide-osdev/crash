@@ -121,6 +121,90 @@ static int cmd_read(int filecount, char **filename)
 	return 0;
 }
 
+// Print what's in a directory. false: it isn't there
+static bool print_directory(const char *path)
+{
+	static vfs_file_entry entries[8];
+	u32 first = 0;
+	int count, idx;
+	while ((count = vfs_list(path, first, entries, 8)) > 0)
+	{
+		for (idx = 0; idx < count; idx++)
+		{
+			const vfs_file_entry *e = &entries[idx];
+			if (e->directory)
+			{
+				printf("%10s  %s/\n", "", e->name);
+			}
+			else
+			{
+				printf("%10llu  %s\n", (unsigned long long)e->size, e->name);
+			}
+		}
+		first += count;
+	}
+	return count == 0;
+}
+
+// The next file system. false: there are no more
+static bool next_mount(u32 idx, vfs_mount *mount)
+{
+	return vfs_mounts(idx, mount, 1) == 1;
+}
+
+// List a directory. If it doesn't say which file system, it's on all that have it
+static int cmd_ls(int count, char **arg)
+{
+	const char *path = (count > 0) ? arg[0] : "/";
+	char full[VFS_PATH_MAX];
+	vfs_mount mount;
+	bool found = false;
+	u32 idx;
+	if (path[0] == ':')
+	{
+		found = print_directory(path);
+	}
+	for (idx = 0; path[0] != ':' && next_mount(idx, &mount); idx++)
+	{
+		if (snprintf(full, sizeof(full), ":%s:%s", mount.name, path) >= (int)sizeof(full)
+			|| vfs_list(full, 0, NULL, 0) < 0)
+		{
+			continue;	// (it doesn't have it)
+		}
+		printf("%s\n", full);
+		found = print_directory(full) || found;
+	}
+	if (!found)
+	{
+		printf("There isn't a %s\n", path);
+	}
+	return 0;
+}
+
+static int cmd_mounts(int discard1, char **discard2)
+{
+	vfs_mount mount;
+	u32 idx;
+	(void)discard1;
+	(void)discard2;
+	for (idx = 0; next_mount(idx, &mount); idx++)
+	{
+		char name[20];
+		snprintf(name, sizeof(name), ":%s:", mount.name);
+		printf("%-10s  %-8s  %-9s", name, mount.type, mount.writable ? "writable" : "read-only");
+		if (mount.size > 0)
+		{
+			printf("  %8llu KiB", (unsigned long long)(mount.size / 1024));
+		}
+		if (mount.whole != 0)
+		{
+			printf("  (part of disk %u)", (unsigned)mount.whole);
+		}
+		printf("\n");
+	}
+	return 0;
+}
+
 // Copy the rest of one file into another. false: it didn't work
 static bool copy_all(FILE *from, FILE *to)
 {
@@ -295,6 +379,8 @@ static void register_cmds(void)
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("read", "Prints a file", cmd_read);
+	register_command("ls", "Lists what's in a directory: ls PATH", cmd_ls);
+	register_command("mounts", "Lists the file systems", cmd_mounts);
 	register_command("copy", "Copies a file: copy FROM TO", cmd_copy);
 	register_command("write", "Makes a file with a line of text: write FILE \"TEXT\"", cmd_write);
 	register_command("append", "Adds a line of text to a file", cmd_append);
