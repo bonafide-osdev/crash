@@ -1,6 +1,10 @@
 #include "time.h"
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <arpa/inet.h>
+#include <netdb.h>
 
 static int cmd_killme(int discard1, char **discard2)
 {
@@ -445,6 +449,240 @@ static int cmd_listen(int count, char **arg)
 	return 0;
 }
 
+// Say what went wrong with a socket, and close it. Returns 1
+static int socket_failed(const char *what, int fd)
+{
+	printf("%s: %s\n", what, strerror(errno));
+	if (fd >= 0)
+	{
+		close(fd);
+	}
+	return 1;
+}
+
+static bool send_all(int fd, const char *data, size_t length)
+{
+	while (length > 0)
+	{
+		ssize_t sent = send(fd, data, length, 0);
+		if (sent <= 0)
+		{
+			return false;
+		}
+		data += sent;
+		length -= sent;
+	}
+	return true;
+}
+
+static int cmd_lookup(int count, char **arg)
+{
+	struct addrinfo *found, *a;
+	int error;
+	if (count != 1)
+	{
+		printf("Usage: lookup NAME\n");
+		return 1;
+	}
+	error = getaddrinfo(arg[0], "0", NULL, &found);
+	if (error != 0)
+	{
+		printf("%s: %s\n", arg[0], gai_strerror(error));
+		return 1;
+	}
+	for (a = found; a != NULL; a = a->ai_next)
+	{
+		printf("%s\n", inet_ntoa(((struct sockaddr_in *)a->ai_addr)->sin_addr));
+	}
+	freeaddrinfo(found);
+	return 0;
+}
+
+// Connect to HOST or HOST:PORT. Returns the socket, or -1 (when it's said why)
+static int connect_to_host(char *host)
+{
+	const struct addrinfo hints = { .ai_family = AF_INET, .ai_socktype = SOCK_STREAM };
+	struct addrinfo *found, *a;
+	char *port = strchr(host, ':');
+	int fd = -1, error;
+	if (port != NULL)
+	{
+		*port++ = '\0';
+	}
+	error = getaddrinfo(host, (port != NULL) ? port : "http", &hints, &found);
+	if (error != 0)
+	{
+		printf("%s: %s\n", host, gai_strerror(error));
+		return -1;
+	}
+	for (a = found; a != NULL && fd < 0; a = a->ai_next)
+	{
+		fd = socket(AF_INET, SOCK_STREAM, 0);
+		if (fd >= 0 && connect(fd, a->ai_addr, a->ai_addrlen) != 0)
+		{
+			socket_failed(host, fd);
+			fd = -1;
+		}
+	}
+	freeaddrinfo(found);
+	return fd;
+}
+
+// Get a web page (with HTTP 1.0, so that the end of the connection's the end of it)
+static int cmd_fetch(int count, char **arg)
+{
+	static char data[8192];
+	char host[256], *url = (count >= 1) ? arg[0] : NULL;
+	const char *path;
+	FILE *to = stdout;
+	size_t have = 0, total = 0;
+	ssize_t got;
+	char *body = NULL;
+	int fd;
+	if (count < 1 || count > 2)
+	{
+		printf("Usage: fetch HOST[:PORT]/PATH [FILE]\n");
+		return 1;
+	}
+	if (strncmp(url, "http://", 7) == 0)
+	{
+		url += 7;
+	}
+	path = strchr(url, '/');
+	if ((path != NULL ? (size_t)(path - url) : strlen(url)) >= sizeof(host))
+	{
+		printf("That name's too long\n");
+		return 1;
+	}
+	snprintf(host, sizeof(host), "%.*s", (int)(path != NULL ? (size_t)(path - url) : strlen(url)), url);
+	int length = snprintf(data, sizeof(data), "GET %s HTTP/1.0\r\nHost: %s\r\n\r\n", path != NULL ? path : "/", host);
+	if (length >= (int)sizeof(data))
+	{
+		printf("That's too long\n");
+		return 1;
+	}
+	fd = connect_to_host(host);
+	if (fd < 0)
+	{
+		return 1;
+	}
+	if (!send_all(fd, data, length))
+	{
+		return socket_failed("Couldn't ask for it", fd);
+	}
+	// What it says about it comes first, and then an empty line
+	while (body == NULL && have < sizeof(data) - 1 && (got = recv(fd, data + have, sizeof(data) - 1 - have, 0)) > 0)
+	{
+		have += got;
+		data[have] = '\0';
+		body = strstr(data, "\r\n\r\n");
+	}
+	if (body == NULL)
+	{
+		printf("That's not a web server\n");
+		close(fd);
+		return 1;
+	}
+	body += 4;
+	if (strncmp(data, "HTTP/1.", 7) != 0 || strncmp(data + 8, " 200", 4) != 0)
+	{
+		printf("It said: %.*s\n", (int)strcspn(data, "\r"), data);
+		close(fd);
+		return 1;
+	}
+	if (count == 2 && (to = fopen(arg[1], "w")) == NULL)
+	{
+		return socket_failed(arg[1], fd);
+	}
+	got = data + have - body;
+	memmove(data, body, got);
+	do
+	{
+		if (fwrite(data, 1, got, to) != (size_t)got)
+		{
+			printf("Couldn't write it: %s\n", strerror(errno));
+			break;
+		}
+		total += got;
+		got = recv(fd, data, sizeof(data), 0);
+	} while (got > 0);
+	if (got < 0)
+	{
+		printf("It stopped: %s\n", strerror(errno));
+	}
+	if (to != stdout)
+	{
+		if (fclose(to) != 0)
+		{
+			printf("Couldn't write it: %s\n", strerror(errno));
+		}
+		printf("Got %u bytes\n", (unsigned int)total);
+	}
+	close(fd);
+	return got != 0;
+}
+
+// Be a web server, for one page and one person
+static int cmd_serve(int count, char **arg)
+{
+	static char data[8192];
+	const unsigned long port = (count == 2) ? strtoul(arg[0], NULL, 10) : 0;
+	const struct timeval patience = { .tv_sec = 60 };
+	struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(port) };
+	socklen_t length = sizeof(a);
+	size_t have = 0, total = 0;
+	ssize_t got;
+	FILE *from;
+	int listener, fd;
+	if (port == 0 || port > 0xFFFF)
+	{
+		printf("Usage: serve PORT FILE\n");
+		return 1;
+	}
+	from = fopen(arg[1], "r");
+	if (from == NULL)
+	{
+		printf("%s: %s\n", arg[1], strerror(errno));
+		return 1;
+	}
+	listener = socket(AF_INET, SOCK_STREAM, 0);
+	if (listener < 0 || bind(listener, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(listener, 1) != 0)
+	{
+		fclose(from);
+		return socket_failed("Couldn't have that port", listener);
+	}
+	setsockopt(listener, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
+	fd = accept(listener, (struct sockaddr *)&a, &length);
+	if (fd < 0)
+	{
+		fclose(from);
+		return socket_failed("Nobody came", listener);
+	}
+	close(listener);
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
+	data[0] = '\0';
+	while (strstr(data, "\r\n\r\n") == NULL && have < sizeof(data) - 1 && (got = recv(fd, data + have, sizeof(data) - 1 - have, 0)) > 0)
+	{
+		have += got;
+		data[have] = '\0';
+	}
+	strcpy(data, "HTTP/1.0 200 OK\r\n\r\n");
+	have = strlen(data);
+	do
+	{
+		if (!send_all(fd, data, have))
+		{
+			fclose(from);
+			return socket_failed("They stopped", fd);
+		}
+		total += have;
+	} while ((have = fread(data, 1, sizeof(data), from)) > 0);
+	printf("Sent %u bytes to %s\n", (unsigned int)(total - strlen("HTTP/1.0 200 OK\r\n\r\n")), inet_ntoa(a.sin_addr));
+	fclose(from);
+	close(fd);
+	return 0;
+}
+
 // Something that programs aren't allowed to do
 static int cmd_crash(int discard1, char **discard2)
 {
@@ -477,5 +715,8 @@ static void register_cmds(void)
 	register_command("network", "Lists the network cards, and their addresses", cmd_network);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
 	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);
+	register_command("lookup", "Finds a name's addresses: lookup NAME", cmd_lookup);
+	register_command("fetch", "Gets a web page: fetch HOST[:PORT]/PATH [FILE]", cmd_fetch);
+	register_command("serve", "Gives a file to the next web browser that asks: serve PORT FILE", cmd_serve);
 	register_command("crash", "Crashes", cmd_crash);
 }
