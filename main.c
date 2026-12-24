@@ -172,7 +172,7 @@ static void run_command(void)
 		{
 			arg[idx + 1] = args[idx];
 		}
-		if (!run_here(numargs + 1, arg))
+		if (!run_here(0, numargs + 1, arg))
 		{
 			printf("Command not found: %s\n", commandline);
 		}

@@ -84,23 +84,24 @@ static int cmd_help(int discard1, char **discard2)
 // Programs are at this path, with a .bin after their name. (Or it's one that loader has, or its whole path)
 #define PROGRAMS "/bfos/progs/"
 
-// Start one. arg[0] is its name. (What it prints is for p, if that isn't NULL)
-static bool find_and_run(int count, char **arg, program *p)
+// Start one. arg[0] is its name. (What it prints is for p, if that isn't NULL.) host is which
+// machine it's on: 0 is this one
+static bool find_and_run(u32 host, int count, char **arg, program *p)
 {
 	char path[256];
-	if (program_run(arg[0], count, arg, 0, p))
+	if (program_run_on(host, arg[0], count, arg, 0, p))
 	{
 		return true;
 	}
 	return strchr(arg[0], '/') == NULL && snprintf(path, sizeof(path), PROGRAMS "%s.bin", arg[0]) < (int)sizeof(path)
-		&& program_run(path, count, arg, 0, p);
+		&& program_run_on(host, path, count, arg, 0, p);
 }
 
 // Run one here, and wait for it to end. false: there isn't one
-static bool run_here(int count, char **arg)
+static bool run_here(u32 host, int count, char **arg)
 {
 	program p;
-	if (!find_and_run(count, arg, &p))
+	if (!find_and_run(host, count, arg, &p))
 	{
 		return false;
 	}
@@ -123,7 +124,7 @@ static int cmd_run(int count, char **arg)
 		printf("Usage: run PROGRAM [ARGUMENTS]\n");
 		return 1;
 	}
-	printf(find_and_run(count, arg, NULL) ? "Started %s\n" : "Couldn't start %s\n", arg[0]);
+	printf(find_and_run(0, count, arg, NULL) ? "Started %s\n" : "Couldn't start %s\n", arg[0]);
 	return 0;
 }
 
@@ -151,7 +152,7 @@ static int cmd_new(int count, char **arg)
 			all[1] = path;
 		}
 	}
-	printf(find_and_run(count + 1, all, NULL) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
+	printf(find_and_run(0, count + 1, all, NULL) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
 	return 0;
 }
 
@@ -399,33 +400,70 @@ static int cmd_network(int count, char **arg)
 	return 0;
 }
 
-// List the machines that run BFOS on our networks
-static int cmd_machines(int count, char **arg)
+// Ask about one of the machines that run BFOS on our networks. false: there isn't one, or (after it's said so)
+// nothing knows
+static bool get_machine(u32 which, cluster_answer *a)
 {
-	static const char *const states[] = { "", "this one", "new", "here", "quiet" };
 	static cap_id cluster = { CAP_ALL };
-	cluster_answer a;
-	(void)count;
-	(void)arg;
 	if (cluster.id == CAP_ALL)
 	{
 		cluster = auth_get_service("cluster");
 	}
-	for (u32 i = 0;; i++)
+	cluster_ask ask = { .header = { CLUSTER_MACHINE, sizeof(ask) - sizeof(net_packet) }, .which = which };
+	cap_id from = cluster;
+	if (cluster.id == 0 || cluster.id == CAP_ALL || !ipc_reply(cluster, &ask, sizeof(ask), NULL, 0)
+		|| ipc_recv(&from, a, sizeof(*a), NULL, 0, true) != sizeof(*a))
 	{
-		cluster_ask ask = { .header = { CLUSTER_MACHINE, sizeof(ask) - sizeof(net_packet) }, .which = i };
-		cap_id from = cluster;
-		if (cluster.id == 0 || cluster.id == CAP_ALL || !ipc_reply(cluster, &ask, sizeof(ask), NULL, 0)
-			|| ipc_recv(&from, &a, sizeof(a), NULL, 0, true) != sizeof(a))
+		printf("Nothing knows\n");
+		cluster.id = CAP_ALL;
+		return false;
+	}
+	return a->ok;
+}
+
+// Run a program on another machine. It's the same as if it was here, other than that
+static int cmd_on(int count, char **arg)
+{
+	cluster_answer a;
+	char id[9];
+	if (count < 2)
+	{
+		printf("Usage: on MACHINE PROGRAM [ARGUMENTS]\n");
+		return 1;
+	}
+	for (u32 i = 0; get_machine(i, &a); i++)
+	{
+		snprintf(id, sizeof(id), "%08x", (unsigned)a.machine.id);
+		if (strcmp(id, arg[0]) != 0)
 		{
-			printf("Nothing knows\n");
-			cluster.id = CAP_ALL;
+			continue;
+		}
+		if (i != 0 && a.machine.host == 0)
+		{
+			printf("%s can't run our programs\n", id);
 			return 1;
 		}
-		if (!a.ok)
+		printf("(on %s)\n", id);
+		if (!run_here(a.machine.host, count - 1, arg + 1))
 		{
-			return 0;
+			printf("Couldn't start %s\n", arg[1]);
+			return 1;
 		}
+		return 0;
+	}
+	printf("There's no machine %s\n", arg[0]);
+	return 1;
+}
+
+// List them
+static int cmd_machines(int count, char **arg)
+{
+	static const char *const states[] = { "", "this one", "new", "here", "quiet" };
+	cluster_answer a;
+	(void)count;
+	(void)arg;
+	for (u32 i = 0; get_machine(i, &a); i++)
+	{
 		printf("%08x  %-8s  %-5s  ", (unsigned)a.machine.id, (a.machine.state <= cluster_quiet) ? states[a.machine.state] : "?",
 			(a.machine.arch == cluster_amd64) ? "AMD64" : "x86");
 		if (i != 0)
@@ -434,6 +472,7 @@ static int cmd_machines(int count, char **arg)
 		}
 		printf("\n");
 	}
+	return 0;
 }
 
 static void print_packet(const char *data, int length, u32 ip, u16 port)
@@ -773,6 +812,7 @@ static void register_cmds(void)
 	register_command("run", "Starts a program, and doesn't wait: run PROGRAM [ARGUMENTS]", cmd_run);
 	register_command("new", "Runs a program in a new terminal: new PROGRAM [ARGUMENTS]", cmd_new);
 	register_command("machines", "Lists the machines that run BFOS on our networks", cmd_machines);
+	register_command("on", "Runs a program on another machine: on MACHINE PROGRAM [ARGUMENTS]", cmd_on);
 	register_command("network", "Lists the network cards, and their addresses", cmd_network);
 	register_command("send", "Sends text with UDP: send ADDRESS PORT TEXT", cmd_send);
 	register_command("listen", "Waits for a UDP packet, and answers it: listen PORT", cmd_listen);
