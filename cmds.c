@@ -100,18 +100,23 @@ static int cmd_read(int filecount, char **filename)
 	}
 	for (idx = 0; idx < filecount; idx++)
 	{
-		static char data[VFS_FILE_READ_MAX];
-		u64 at = 0;
-		int got;
-		while ((got = vfs_read(filename[idx], at, data, sizeof(data), NULL)) > 0)
+		char data[1024];
+		size_t got;
+		FILE *file = fopen(filename[idx], "r");
+		if (file == NULL)
+		{
+			printf("Error Reading file: %s (%s)\n", filename[idx], strerror(errno));
+			continue;
+		}
+		while ((got = fread(data, 1, sizeof(data), file)) > 0)
 		{
 			fwrite(data, 1, got, stdout);
-			at += got;
 		}
-		if (got < 0)
+		if (ferror(file))
 		{
 			printf("Error Reading file: %s\n", filename[idx]);
 		}
+		fclose(file);
 	}
 	return 0;
 }

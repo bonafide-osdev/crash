@@ -8,6 +8,7 @@
 #define MAX_ARGUMENTS		8
 #define MAX_ARGUMENT_LENGTH	MAX_COMMAND_LENGTH
 
+#include <errno.h>
 #include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
@@ -190,6 +191,7 @@ int main(void)
 		return 1;
 	}
 	__libc_set_default_output(screen);
+	vfs_files_for_libc();
 
 	printf("crash %s started\n", CRASH_VERSION);
 	register_cmds();
