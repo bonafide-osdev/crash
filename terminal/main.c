@@ -31,19 +31,19 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	__libc_set_default_output(screen);
-	cap_id program;
-	if (!program_run(argv[1], argc - 1, &argv[1], 0, &program))
+	program p;
+	if (!program_run(argv[1], argc - 1, &argv[1], 0, &p))
 	{
 		printf("Couldn't start %s\n", argv[1]);
 	}
 	else
 	{
-		const int status = program_wait(program);
+		const int status = program_wait(&p);
 		if (status == PROGRAM_CRASHED)
 		{
 			printf("\nIt stopped without saying why");
 		}
-		else if (status != 0)
+		else if (status != 0 && status != PROGRAM_STOPPED)
 		{
 			printf("\nIt returned %d", status);
 		}

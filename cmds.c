@@ -84,32 +84,32 @@ static int cmd_help(int discard1, char **discard2)
 // Programs are at this path, with a .bin after their name. (Or it's one that loader has, or its whole path)
 #define PROGRAMS "/bfos/progs/"
 
-// Start one. arg[0] is its name. (What it prints comes from cap, if that isn't NULL)
-static bool find_and_run(int count, char **arg, cap_id *cap)
+// Start one. arg[0] is its name. (What it prints is for p, if that isn't NULL)
+static bool find_and_run(int count, char **arg, program *p)
 {
 	char path[256];
-	if (program_run(arg[0], count, arg, 0, cap))
+	if (program_run(arg[0], count, arg, 0, p))
 	{
 		return true;
 	}
 	return strchr(arg[0], '/') == NULL && snprintf(path, sizeof(path), PROGRAMS "%s.bin", arg[0]) < (int)sizeof(path)
-		&& program_run(path, count, arg, 0, cap);
+		&& program_run(path, count, arg, 0, p);
 }
 
 // Run one here, and wait for it to end. false: there isn't one
 static bool run_here(int count, char **arg)
 {
-	cap_id program;
-	if (!find_and_run(count, arg, &program))
+	program p;
+	if (!find_and_run(count, arg, &p))
 	{
 		return false;
 	}
-	int status = program_wait(program);
+	int status = program_wait(&p);
 	if (status == PROGRAM_CRASHED)
 	{
 		printf("%s stopped without saying why\n", arg[0]);
 	}
-	else if (status != 0)
+	else if (status != 0 && status != PROGRAM_STOPPED)
 	{
 		printf("(%s returned %d)\n", arg[0], status);
 	}
