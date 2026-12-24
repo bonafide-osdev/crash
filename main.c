@@ -56,7 +56,13 @@ static int register_command(const char *name, const char *desc, crash_cmdcallbac
 
 static void prompt_display(void)
 {
-	printf("%s", prompt);
+	// (it says which directory it's in, unless that's the first one)
+	char directory[256];
+	if (getcwd(directory, sizeof(directory)) == NULL || strcmp(directory, "/") == 0)
+	{
+		directory[0] = '\0';
+	}
+	printf("%s%s", directory, prompt);
 	fflush(stdout);
 }
 

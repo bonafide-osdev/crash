@@ -215,10 +215,20 @@ static bool print_directory(const char *path)
 
 static int cmd_ls(int count, char **arg)
 {
-	const char *path = (count > 0) ? arg[0] : "/";
+	const char *path = (count > 0) ? arg[0] : ".";
 	if (!print_directory(path))
 	{
 		printf("There isn't a %s\n", path);
+	}
+	return 0;
+}
+
+static int cmd_cd(int count, char **arg)
+{
+	const char *path = (count > 0) ? arg[0] : "/";
+	if (chdir(path) != 0)
+	{
+		printf("Can't go to %s (%s)\n", path, strerror(errno));
 	}
 	return 0;
 }
@@ -879,7 +889,8 @@ static void register_cmds(void)
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("read", "Prints a file", cmd_read);
-	register_command("ls", "Lists what's in a directory: ls PATH", cmd_ls);
+	register_command("ls", "Lists what's in a directory: ls [PATH]", cmd_ls);
+	register_command("cd", "Changes which directory names are from: cd [PATH]", cmd_cd);
 	register_command("mounts", "Lists the file systems", cmd_mounts);
 	register_command("sync", "Waits until files that have been written are safe", cmd_sync);
 	register_command("copy", "Copies a file: copy FROM TO", cmd_copy);
