@@ -139,6 +139,81 @@ static bool run_here(u32 host, int count, char **arg)
 	return true;
 }
 
+// What run and new have started, which can be moved to other machines. (Each has a thread that waits for it to end)
+struct job
+{
+	cap_id process; // (0: there isn't one)
+	u32 pid;
+	char name[32];
+	char machine[9]; // where it is, if we've moved it
+};
+#define MAX_JOBS 16
+#define JOB_STACK 0x4000
+static struct job jobs[MAX_JOBS];
+static pthread_mutex_t jobs_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void *watch_job(void *param)
+{
+	struct job *j = param;
+	char nothing[4];
+	cap_id process = j->process;
+	ipc_recv(&process, nothing, sizeof(nothing), NULL, 0, true); // (it never says anything, so it's ended)
+	pthread_mutex_lock(&jobs_lock);
+	cap_destroy(j->process);
+	j->process.id = 0;
+	pthread_mutex_unlock(&jobs_lock);
+	return NULL;
+}
+
+static void add_job(const program *p, const char *name)
+{
+	pthread_t thread;
+	pthread_attr_t attr;
+	struct job *j = NULL;
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, JOB_STACK);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+	pthread_mutex_lock(&jobs_lock);
+	for (int idx = 0; idx < MAX_JOBS && j == NULL; idx++)
+	{
+		j = (jobs[idx].process.id == 0) ? &jobs[idx] : NULL;
+	}
+	if (j != NULL)
+	{
+		*j = (struct job){ .process = p->process, .pid = p->pid };
+		snprintf(j->name, sizeof(j->name), "%s", name);
+	}
+	if (j == NULL || pthread_create(&thread, &attr, watch_job, j) != 0)
+	{
+		// (it runs, but it isn't in the list)
+		cap_destroy(p->process);
+		if (j != NULL)
+		{
+			j->process.id = 0;
+		}
+	}
+	pthread_mutex_unlock(&jobs_lock);
+}
+
+// Start one that has a console of its own
+static bool run_apart(int count, char **arg)
+{
+	char path[256];
+	program p;
+	program_details d = { .name = arg[0], .count = count, .arguments = arg, .environment = environ, .files = "", .apart = true };
+	bool ok = program_run_with(&d, &p);
+	if (!ok && strchr(arg[0], '/') == NULL && find_program(arg[0], path, sizeof(path)))
+	{
+		d.name = path;
+		ok = program_run_with(&d, &p);
+	}
+	if (ok)
+	{
+		add_job(&p, arg[0]);
+	}
+	return ok;
+}
+
 static int cmd_run(int count, char **arg)
 {
 	if (count < 1)
@@ -146,7 +221,7 @@ static int cmd_run(int count, char **arg)
 		printf("Usage: run PROGRAM [ARGUMENTS]\n");
 		return 1;
 	}
-	printf(find_and_run(0, count, arg, NULL) ? "Started %s\n" : "Couldn't start %s\n", arg[0]);
+	printf(run_apart(count, arg) ? "Started %s\n" : "Couldn't start %s\n", arg[0]);
 	return 0;
 }
 
@@ -169,7 +244,7 @@ static int cmd_new(int count, char **arg)
 	{
 		all[1] = path;
 	}
-	printf(find_and_run(0, count + 1, all, NULL) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
+	printf(run_apart(count + 1, all) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
 	return 0;
 }
 
@@ -595,6 +670,109 @@ static int cmd_machines(int count, char **arg)
 	return 0;
 }
 
+// List what we've started
+static int cmd_jobs(int count, char **arg)
+{
+	(void)count;
+	(void)arg;
+	pthread_mutex_lock(&jobs_lock);
+	for (int idx = 0; idx < MAX_JOBS; idx++)
+	{
+		const struct job *j = &jobs[idx];
+		if (j->process.id != 0)
+		{
+			printf("%-5u  %-8s  %s\n", (unsigned)j->pid, (j->machine[0] != '\0') ? j->machine : "here", j->name);
+		}
+	}
+	pthread_mutex_unlock(&jobs_lock);
+	return 0;
+}
+
+// Why couldn't it be moved ?
+static void print_moved(u32 moved)
+{
+	static const char *const why[] = { "It couldn't be moved", "", "", "There's no machine with that id",
+		"That machine doesn't have enough memory", "Something else is being moved, or it's waiting for another machine",
+		"One of the machines isn't answering", "That machine's processor or kernel is different",
+		"A machine that it's connected to can't talk to that one" };
+	static const char *const tied[] = { "physical memory", "ports", "interrupts", "a boot module", "the network between the machines",
+		"memory that it shares" };
+	const u32 result = MOVE_RESULT(moved);
+	if (result == MOVE_TIED)
+	{
+		printf("It can't be moved, as it uses");
+		const char *before = " ";
+		for (size_t idx = 0; idx < sizeof(tied) / sizeof(*tied); idx++)
+		{
+			if (MOVE_WHY(moved) & (1u << idx))
+			{
+				printf("%s%s", before, tied[idx]);
+				before = ", ";
+			}
+		}
+		printf("\n");
+	}
+	else if (result != MOVE_DONE)
+	{
+		printf("%s\n", why[(result < sizeof(why) / sizeof(*why)) ? result : 0]);
+	}
+}
+
+// Move one to another machine, while it's running. Or this one
+static int cmd_move(int count, char **arg)
+{
+	cluster_answer a;
+	char *end;
+	const bool us = (count == 2 && strcmp(arg[0], "crash") == 0);
+	const u32 pid = (count == 2 && !us) ? strtoul(arg[0], &end, 10) : 0;
+	const bool here = (count == 2 && strcmp(arg[1], "here") == 0);
+	u32 machine = (count == 2 && !here) ? strtoul(arg[1], &end, 16) : 0;
+	struct job *j = NULL;
+	cap_id process = { 0 }; // (us)
+	if (count != 2 || (!us && pid == 0) || (!here && (machine == 0 || *end != '\0')))
+	{
+		printf("Usage: move PID MACHINE, or move crash MACHINE (or \"here\": see jobs, and machines)\n");
+		return 1;
+	}
+	if (here)
+	{
+		if (!get_machine(0, &a))
+		{
+			return 1;
+		}
+		machine = a.machine.id;
+	}
+	pthread_mutex_lock(&jobs_lock);
+	for (int idx = 0; idx < MAX_JOBS; idx++)
+	{
+		if (!us && jobs[idx].process.id != 0 && jobs[idx].pid == pid)
+		{
+			j = &jobs[idx];
+			process = j->process;
+		}
+	}
+	pthread_mutex_unlock(&jobs_lock);
+	if (!us && j == NULL)
+	{
+		printf("There's no job %u\n", (unsigned)pid);
+		return 1;
+	}
+	const u32 moved = process_move(process, machine);
+	if (MOVE_RESULT(moved) != MOVE_DONE)
+	{
+		print_moved(moved);
+		return 1;
+	}
+	pthread_mutex_lock(&jobs_lock);
+	if (j != NULL && j->process.id == process.id)
+	{
+		snprintf(j->machine, sizeof(j->machine), "%s", here ? "" : arg[1]);
+	}
+	pthread_mutex_unlock(&jobs_lock);
+	printf("Moved\n");
+	return 0;
+}
+
 static void print_packet(const char *data, int length, u32 ip, u16 port)
 {
 	print_address(ip);
@@ -934,6 +1112,8 @@ static void register_cmds(void)
 	register_command("rmdir", "Deletes empty directories", cmd_rmdir);
 	register_command("run", "Starts a program, and doesn't wait: run PROGRAM [ARGUMENTS]", cmd_run);
 	register_command("new", "Runs a program in a new terminal: new PROGRAM [ARGUMENTS]", cmd_new);
+	register_command("jobs", "Lists what run and new have started, and which machine it's on", cmd_jobs);
+	register_command("move", "Moves a program to another machine while it's running: move PID MACHINE", cmd_move);
 	register_command("machines", "Lists the machines that run BFOS on our networks", cmd_machines);
 	register_command("on", "Runs a program on another machine: on MACHINE PROGRAM [ARGUMENTS]", cmd_on);
 	register_command("network", "Lists the network cards and their addresses, or sets one: network 1 address IP/BITS [GATEWAY [DNS]]", cmd_network);

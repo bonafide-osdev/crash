@@ -9,6 +9,7 @@
 #define MAX_ARGUMENT_LENGTH	MAX_COMMAND_LENGTH
 
 #include <errno.h>
+#include <pthread.h>
 #include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
