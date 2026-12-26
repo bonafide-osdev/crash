@@ -5,6 +5,7 @@
 #include <sys/time.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <limits.h>
 
 static int cmd_killme(int discard1, char **discard2)
 {
@@ -280,6 +281,15 @@ static int cmd_read(int filecount, char **filename)
 	return 0;
 }
 
+// Print where a link goes
+static void print_link(const char *path, const char *name)
+{
+	char whole[PATH_MAX], to[PATH_MAX];
+	const int length = snprintf(whole, sizeof(whole), "%s/%s", path, name);
+	const ssize_t got = (length < (int)sizeof(whole)) ? readlink(whole, to, sizeof(to)) : -1;
+	printf("%10s  %s -> %.*s\n", "link", name, (got > 0) ? (int)got : 0, to);
+}
+
 // Print what's in a directory. false: it isn't there
 static bool print_directory(const char *path)
 {
@@ -291,7 +301,11 @@ static bool print_directory(const char *path)
 		for (idx = 0; idx < count; idx++)
 		{
 			const vfs_file_entry *e = &entries[idx];
-			if (e->directory)
+			if (e->directory == VFS_ENTRY_LINK)
+			{
+				print_link(path, e->name);
+			}
+			else if (e->directory)
 			{
 				printf("%10s  %s/\n", "", e->name);
 			}
@@ -325,6 +339,20 @@ static int cmd_rename(int count, char **arg)
 	if (rename(arg[0], arg[1]) != 0)
 	{
 		printf("Couldn't rename %s (%s)\n", arg[0], strerror(errno));
+	}
+	return 0;
+}
+
+static int cmd_link(int count, char **arg)
+{
+	if (count != 2)
+	{
+		printf("Usage: link TO NAME\n");
+		return 1;
+	}
+	if (symlink(arg[0], arg[1]) != 0)
+	{
+		printf("Couldn't make %s (%s)\n", arg[1], strerror(errno));
 	}
 	return 0;
 }
@@ -1108,6 +1136,7 @@ static void register_cmds(void)
 	register_command("append", "Adds a line of text to a file", cmd_append);
 	register_command("delete", "Deletes files", cmd_delete);
 	register_command("rename", "Renames or moves a file or directory: rename FROM TO", cmd_rename);
+	register_command("link", "Makes a symbolic link: link TO NAME", cmd_link);
 	register_command("mkdir", "Makes directories", cmd_mkdir);
 	register_command("rmdir", "Deletes empty directories", cmd_rmdir);
 	register_command("run", "Starts a program, and doesn't wait: run PROGRAM [ARGUMENTS]", cmd_run);
