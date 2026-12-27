@@ -230,7 +230,7 @@ static int cmd_run(int count, char **arg)
 static int cmd_new(int count, char **arg)
 {
 	static char name[] = "terminal", path[256];
-	char *all[MAX_ARGUMENTS + 1] = { name };
+	static char *all[MAX_ARGUMENTS + 1] = { name };
 	if (count < 1)
 	{
 		printf("Usage: new PROGRAM [ARGUMENTS]\n");

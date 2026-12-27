@@ -2,11 +2,10 @@
 
 #define MAX_PROMPT_LENGTH	512
 #define MAX_COMMAND_LENGTH	4096
+#define MAX_ARGUMENTS		(MAX_COMMAND_LENGTH / 2 + 1)	// (a line can't have more, with a space before each)
 #define MAX_COMMANDS		128
 #define MAX_COMMANDNAME_LENGTH	32
 #define MAX_COMMANDDESC_LENGTH	128
-#define MAX_ARGUMENTS		8
-#define MAX_ARGUMENT_LENGTH	MAX_COMMAND_LENGTH
 
 #include <errno.h>
 #include <pthread.h>
@@ -27,7 +26,7 @@ typedef int(*crash_cmdcallback)(int argc, char **argv);
 
 static char prompt[MAX_PROMPT_LENGTH];
 static char commandline[MAX_COMMAND_LENGTH];
-static char argbuf[MAX_ARGUMENTS][MAX_ARGUMENT_LENGTH];
+static char argbuf[MAX_COMMAND_LENGTH + 1];	// (all of them)
 static char *args[MAX_ARGUMENTS];
 static int numargs = 0;
 static bool done = false;
@@ -99,6 +98,11 @@ static void get_command(void)
 	}
 }
 
+static const char *skip_spaces(const char *from)
+{
+	return from + strspn(from, " \t");
+}
+
 static void parse_command(void)
 {
 	// The command ends at the first space or tab outside quotes. In
@@ -121,14 +125,14 @@ static void parse_command(void)
 		}
 		commandline[out++] = c;
 	}
-	// The arguments follow, split at spaces and tabs outside quotes (none
-	// when nothing follows the command; past MAX_ARGUMENTS the rest stays in the
-	// last). In them \\, \", \<space>, \<tab> and \n are a backslash, a
+	// The arguments follow, split at any number of spaces and tabs outside quotes (none
+	// when nothing follows the command). In them \\, \", \<space>, \<tab> and \n are a backslash, a
 	// quote, a space, a tab and a newline; the quotes go
-	const char *from = (commandline[in] == ' ' || commandline[in] == '\t') ? &commandline[in + 1] : "";
+	const char *from = skip_spaces(&commandline[in]);
 	const char *argstring = from;
 	size_t a = 0;
 	numargs = 0;
+	args[0] = argbuf;
 	quoted = '\0';
 	for (; *from != '\0'; from++)
 	{
@@ -143,16 +147,20 @@ static void parse_command(void)
 			quoted = quoted ? '\0' : c;
 			continue;
 		}
-		else if ((c == ' ' || c == '\t') && !quoted && numargs < MAX_ARGUMENTS - 1)
+		else if ((c == ' ' || c == '\t') && !quoted)
 		{
-			args[numargs][a] = '\0';
-			numargs++;
-			a = 0;
+			if (*skip_spaces(from) == '\0')
+			{
+				break;
+			}
+			from = skip_spaces(from) - 1;
+			argbuf[a++] = '\0';
+			args[++numargs] = &argbuf[a];
 			continue;
 		}
-		args[numargs][a++] = c;
+		argbuf[a++] = c;
 	}
-	args[numargs][a] = '\0';
+	argbuf[a] = '\0';
 	if (argstring[0] != '\0')	// (no arguments when there is nothing after the command)
 	{
 		numargs++;
@@ -174,7 +182,8 @@ static void run_command(void)
 	if (idx == numcommands)
 	{
 		// It could be a program
-		char *arg[MAX_ARGUMENTS + 1] = { commandline };
+		static char *arg[MAX_ARGUMENTS + 1];
+		arg[0] = commandline;
 		for (idx = 0; idx < numargs; idx++)
 		{
 			arg[idx + 1] = args[idx];
@@ -188,11 +197,6 @@ static void run_command(void)
 
 int main(void)
 {
-	int idx;
-	for (idx = 0; idx < MAX_ARGUMENTS; idx++)
-	{
-		args[idx] = argbuf[idx];
-	}
 	set_description("crash");
 	if (!auth_init_connect())
 	{
