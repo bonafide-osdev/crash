@@ -1,4 +1,5 @@
 #include "time.h"
+#include "devmgr/devmgr.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -623,6 +624,69 @@ static int cmd_network(int count, char **arg)
 	return 0;
 }
 
+// What to say that a driver is doing
+static const char *driver_state(u32 state)
+{
+	return (state == devmgr_driver_running) ? "running" : (state == devmgr_driver_starting) ? "starting"
+		: (state == devmgr_driver_failed) ? "keeps crashing" : "not needed";
+}
+
+static bool find_devmgr(void)
+{
+	static bool there = false;
+	if (!there)
+	{
+		there = devmgr_init(auth_get_service("devmgr"));
+	}
+	if (!there)
+	{
+		printf("There's no devmgr\n");
+	}
+	return there;
+}
+
+// List the drivers, or restart one
+static int cmd_drivers(int count, char **arg)
+{
+	if (!find_devmgr())
+	{
+		return 1;
+	}
+	if (count == 0)
+	{
+		devmgr_driver_about about = { .id = 1 };
+		for (; devmgr_ask_driver(&about); about.id++)
+		{
+			printf("%-15s %-10s %-9s %u device%s", about.file, about.classname, driver_state(about.state),
+				(unsigned)about.devices, (about.devices == 1) ? "" : "s");
+			if (about.restarts > 0)
+			{
+				printf(", restarted %u time%s", (unsigned)about.restarts, (about.restarts == 1) ? "" : "s");
+			}
+			printf("\n");
+		}
+		return 0;
+	}
+	if (count != 2 || strcmp(arg[0], "restart") != 0)
+	{
+		printf("Usage: drivers\n"
+			"       drivers restart NAME\n");
+		return 1;
+	}
+	switch (devmgr_restart(arg[1]))
+	{
+		case devmgr_restart_ok:
+			return 0;
+		case devmgr_restart_not_allowed:
+			printf("You're not allowed to\n");
+			break;
+		default:
+			printf("There's no driver called %s\n", arg[1]);
+			break;
+	}
+	return 1;
+}
+
 // Ask about one of the machines that run BFOS on our networks. false: there isn't one, or (after it's said so)
 // nothing knows
 static bool get_machine(u32 which, cluster_answer *a)
@@ -1130,6 +1194,7 @@ static void register_cmds(void)
 	register_command("ls", "Lists what's in a directory: ls [PATH]", cmd_ls);
 	register_command("cd", "Changes which directory names are from: cd [PATH]", cmd_cd);
 	register_command("mounts", "Lists the file systems", cmd_mounts);
+	register_command("drivers", "Lists the drivers, or restarts one: drivers restart NAME", cmd_drivers);
 	register_command("sync", "Waits until files that have been written are safe", cmd_sync);
 	register_command("copy", "Copies a file: copy FROM TO", cmd_copy);
 	register_command("write", "Makes a file with a line of text: write FILE \"TEXT\"", cmd_write);
