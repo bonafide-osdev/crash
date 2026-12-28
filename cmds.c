@@ -640,7 +640,7 @@ static bool find_devmgr(void)
 	}
 	if (!there)
 	{
-		printf("There's no devmgr\n");
+		printf("You're not allowed to use devmgr, or there isn't one\n");
 	}
 	return there;
 }
