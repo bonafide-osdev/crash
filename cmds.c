@@ -87,37 +87,16 @@ static int cmd_help(int discard1, char **discard2)
 // or its whole path)
 #define PATH "/bfos/progs:/tools/bin"
 
-// Find a program's file, if there is one
-static bool find_program(const char *name, char *path, size_t size)
-{
-	const char *next = getenv("PATH");
-	while (next != NULL && *next != '\0')
-	{
-		const size_t length = strcspn(next, ":");
-		for (int ending = 0; ending < 2; ending++)
-		{
-			struct stat s;
-			if (snprintf(path, size, "%.*s/%s%s", (int)length, next, name, ending ? ".bin" : "") < (int)size
-				&& stat(path, &s) == 0 && S_ISREG(s.st_mode))
-			{
-				return true;
-			}
-		}
-		next += length + (next[length] == ':');
-	}
-	return false;
-}
-
 // Start one. arg[0] is its name. (What it prints is for p, if that isn't NULL.) host is which
 // machine it's on: 0 is this one
 static bool find_and_run(u32 host, int count, char **arg, program *p)
 {
-	char path[256];
+	char path[PROGRAM_PATH_MAX];
 	if (program_run_on(host, arg[0], count, arg, 0, p))
 	{
 		return true;
 	}
-	return strchr(arg[0], '/') == NULL && find_program(arg[0], path, sizeof(path))
+	return program_find(arg[0], path)
 		&& program_run_on(host, path, count, arg, 0, p);
 }
 
@@ -198,13 +177,13 @@ static void add_job(const program *p, const char *name)
 }
 
 // Start one that has a console of its own
-static bool run_apart(int count, char **arg)
+static bool run_apart(const char *name, int count, char **arg)
 {
-	char path[256];
+	char path[PROGRAM_PATH_MAX];
 	program p;
-	program_details d = { .name = arg[0], .count = count, .arguments = arg, .environment = environ, .files = "", .apart = true };
+	program_details d = { .name = name, .count = count, .arguments = arg, .environment = environ, .files = "", .apart = true };
 	bool ok = program_run_with(&d, &p);
-	if (!ok && strchr(arg[0], '/') == NULL && find_program(arg[0], path, sizeof(path)))
+	if (!ok && program_find(arg[0], path))
 	{
 		d.name = path;
 		ok = program_run_with(&d, &p);
@@ -223,14 +202,14 @@ static int cmd_run(int count, char **arg)
 		printf("Usage: run PROGRAM [ARGUMENTS]\n");
 		return 1;
 	}
-	printf(run_apart(count, arg) ? "Started %s\n" : "Couldn't start %s\n", arg[0]);
+	printf(run_apart(arg[0], count, arg) ? "Started %s\n" : "Couldn't start %s\n", arg[0]);
 	return 0;
 }
 
 // The same, but with a console of its own
 static int cmd_new(int count, char **arg)
 {
-	static char name[] = "terminal", path[256];
+	static char name[] = "terminal";
 	static char *all[MAX_ARGUMENTS + 1] = { name };
 	if (count < 1)
 	{
@@ -241,12 +220,9 @@ static int cmd_new(int count, char **arg)
 	{
 		all[idx + 1] = arg[idx];
 	}
-	// (terminal only knows whole paths, and what loader has)
-	if (strchr(arg[0], '/') == NULL && find_program(arg[0], path, sizeof(path)))
-	{
-		all[1] = path;
-	}
-	printf(run_apart(count + 1, all) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
+	// (if this one's in a window, so's that)
+	const char *terminal = (getenv(CONSOLE_PLACE) != NULL) ? name : "/bfos/progs/terminal.bin";
+	printf(run_apart(terminal, count + 1, all) ? "%s has a new terminal\n" : "Couldn't make a terminal for %s\n", arg[0]);
 	return 0;
 }
 
