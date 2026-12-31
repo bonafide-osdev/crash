@@ -338,6 +338,39 @@ static int print_shares(const char *path)
 	return 0;
 }
 
+// lock [after NUMBER [seconds] | never]
+static int cmd_lock(int count, char **arg)
+{
+	if (count == 0)
+	{
+		return con_lock() ? 0 : 1;
+	}
+	const bool never = (count == 1 && strcmp(arg[0], "never") == 0);
+	const bool seconds = (count == 3 && strcmp(arg[2], "seconds") == 0);
+	const unsigned long number = (!never && count >= 2) ? strtoul(arg[1], NULL, 10) : 0;
+	if (!never && (strcmp(arg[0], "after") != 0 || (count != 2 && !seconds) || number == 0 || number > 1000000))
+	{
+		u32 now;
+		printf("Usage: lock [after MINUTES | after NUMBER seconds | never]\n");
+		if (auth_get_lock_time(0, &now))
+		{
+			printf((now == 0) ? "Your screens don't lock by themselves\n" : "Yours lock after %u:%02u minutes\n", (unsigned)now / 60, (unsigned)now % 60);
+		}
+		return 1;
+	}
+	const u32 after = seconds ? number : number * 60;
+	if (!auth_set_lock_time(after))
+	{
+		printf("auth wouldn't change that\n");
+		return 1;
+	}
+	if (!auth_save_lock_time(after))
+	{
+		printf("That's only until the computer stops, as it can't be kept in /home (%s)\n", strerror(errno));
+	}
+	return 0;
+}
+
 static int cmd_share(int count, char **arg)
 {
 	static vfs_share shares[VFS_SHARES_MAX + 1];
@@ -1249,6 +1282,7 @@ static void register_cmds(void)
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("read", "Prints a file", cmd_read);
 	register_command("share", "Says who can use a file, or lets another user: share FILE [USER read|write|no]", cmd_share);
+	register_command("lock", "Locks your screens, now or when they haven't been used for a while: lock [after MINUTES | never]", cmd_lock);
 	register_command("ls", "Lists what's in a directory: ls [PATH]", cmd_ls);
 	register_command("cd", "Changes which directory names are from: cd [PATH]", cmd_cd);
 	register_command("mounts", "Lists the file systems", cmd_mounts);
