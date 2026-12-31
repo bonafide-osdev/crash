@@ -735,6 +735,23 @@ static bool find_devmgr(void)
 	return there;
 }
 
+// It isn't a driver, but some of the other parts of the system can be too
+static int restart_service(const char *name)
+{
+	switch (program_restart(name))
+	{
+		case loader_restart_ok:
+			return 0;
+		case loader_restart_not_allowed:
+			printf("You're not allowed to\n");
+			break;
+		default:
+			printf("There's no driver called %s\n", name);
+			break;
+	}
+	return 1;
+}
+
 // List the drivers, or restart one
 static int cmd_drivers(int count, char **arg)
 {
@@ -771,8 +788,7 @@ static int cmd_drivers(int count, char **arg)
 			printf("You're not allowed to\n");
 			break;
 		default:
-			printf("There's no driver called %s\n", arg[1]);
-			break;
+			return restart_service(arg[1]);
 	}
 	return 1;
 }
