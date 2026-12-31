@@ -306,6 +306,87 @@ static int cmd_ls(int count, char **arg)
 	return 0;
 }
 
+static const char *user_name(u32 user, char name[32])
+{
+	if (!auth_get_user_name(user, name))
+	{
+		snprintf(name, 32, "user %u", (unsigned)user);
+	}
+	return name;
+}
+
+// Say who can use a file
+static int print_shares(const char *path)
+{
+	static vfs_share shares[VFS_SHARES_MAX];
+	char name[32];
+	struct stat s;
+	const int count = vfs_get_shares(path, shares, VFS_SHARES_MAX);
+	if (count < 0 || stat(path, &s) != 0)
+	{
+		printf("Can't tell who can use %s (%s)\n", path, strerror(errno));
+		return 1;
+	}
+	printf("%s is %s's. Everyone else: %s\n", path, user_name(s.st_uid, name),
+		(s.st_mode & 2) ? "write" : (s.st_mode & 4) ? "read" : "no");
+	for (int i = 0; i < count; i++)
+	{
+		const u32 may = shares[i].may;
+		printf("  %s: %s%s\n", user_name(shares[i].user, name), (may & VFS_SHARE_WRITE) ? "write" : (may & VFS_SHARE_READ) ? "read" : "no",
+			(may & VFS_SHARE_NEW) ? ", and what's made in it" : "");
+	}
+	return 0;
+}
+
+static int cmd_share(int count, char **arg)
+{
+	static vfs_share shares[VFS_SHARES_MAX + 1];
+	struct stat s;
+	if (count == 1)
+	{
+		return print_shares(arg[0]);
+	}
+	const bool write = (count == 3 && strcmp(arg[2], "write") == 0), read = write || (count == 3 && strcmp(arg[2], "read") == 0);
+	if (count != 3 || (!read && strcmp(arg[2], "no") != 0))
+	{
+		printf("Usage: share FILE [USER read|write|no]\n");
+		return 1;
+	}
+	const u32 user = auth_find_user(arg[1]);
+	if (user == 0)
+	{
+		printf("There isn't a user called %s\n", arg[1]);
+		return 1;
+	}
+	int has = vfs_get_shares(arg[0], shares, VFS_SHARES_MAX), at = 0;
+	if (has < 0 || stat(arg[0], &s) != 0)
+	{
+		printf("Can't share %s (%s)\n", arg[0], strerror(errno));
+		return 1;
+	}
+	while (at < has && shares[at].user != user)
+	{
+		at++;
+	}
+	if (read)
+	{
+		const bool use = S_ISDIR(s.st_mode) || (s.st_mode & 0100);
+		shares[at] = (vfs_share){ .user = user, .may = VFS_SHARE_READ | (write ? VFS_SHARE_WRITE : 0) | (use ? VFS_SHARE_USE : 0)
+			| (S_ISDIR(s.st_mode) ? VFS_SHARE_NEW : 0) };
+		has += (at == has);
+	}
+	else if (at < has)
+	{
+		shares[at] = shares[--has];
+	}
+	if (!vfs_set_shares(arg[0], shares, has))
+	{
+		printf("Can't share %s (%s)\n", arg[0], strerror(errno));
+		return 1;
+	}
+	return print_shares(arg[0]);
+}
+
 static int cmd_rename(int count, char **arg)
 {
 	if (count != 2)
@@ -1167,6 +1248,7 @@ static void register_cmds(void)
 	register_command("time", "Prints the current time", cmd_time);
 	register_command("help", "Prints this help message", cmd_help);
 	register_command("read", "Prints a file", cmd_read);
+	register_command("share", "Says who can use a file, or lets another user: share FILE [USER read|write|no]", cmd_share);
 	register_command("ls", "Lists what's in a directory: ls [PATH]", cmd_ls);
 	register_command("cd", "Changes which directory names are from: cd [PATH]", cmd_cd);
 	register_command("mounts", "Lists the file systems", cmd_mounts);
