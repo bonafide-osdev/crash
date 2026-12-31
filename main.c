@@ -212,6 +212,7 @@ int main(void)
 	}
 	__libc_set_default_output(screen);
 	vfs_files_for_libc();
+	auth_restore_lock_time();
 
 	printf("crash %s started\n", CRASH_VERSION);
 	register_cmds();
